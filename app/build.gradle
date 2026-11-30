@@ -1,7 +1,7 @@
 plugins { id 'com.android.application' }
 
 android {
-    namespace 'org.pixphone.s100'
+    namespace 'org.pixpc.s100'
     compileSdk 35
     defaultConfig {
         applicationId 'org.pixphone.s100'
