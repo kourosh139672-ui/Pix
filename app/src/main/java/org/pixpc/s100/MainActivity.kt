@@ -83,13 +83,7 @@ class MainActivity : Activity() {
             try {
                 contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
             } catch (_:Exception) {}
-            val share=Intent(Intent.ACTION_SEND).apply{
-                type="application/octet-stream"
-                putExtra(Intent.EXTRA_STREAM,uri)
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            }
-            try { startActivity(Intent.createChooser(share,"Open Windows app with a compatible runtime")) }
-            catch(_:Exception){Toast.makeText(this,"No compatible runtime app found",Toast.LENGTH_LONG).show()}
+            WindowsRuntimeManager(this).handoff(uri)
         }
     }
     private fun launchPicker(type:String){try{val intent=Intent(Intent.ACTION_OPEN_DOCUMENT).apply{addCategory(Intent.CATEGORY_OPENABLE);setType(type)};startActivityForResult(intent,1)}catch(e:Exception){Toast.makeText(this,"Picker unavailable",Toast.LENGTH_SHORT).show()}}
