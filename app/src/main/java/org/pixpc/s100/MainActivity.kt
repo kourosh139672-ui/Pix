@@ -51,23 +51,54 @@ class MainActivity : Activity() {
     private fun savePasswordHash(password:String){if(password.isBlank())return;val digest=MessageDigest.getInstance("SHA-256").digest(password.toByteArray());prefs.edit().putString("password_hash",digest.joinToString(""){"%02x".format(it)}).apply()}
     private fun finishSetup(){showSetup(6)}
     private fun buildDesktop(){
-        val grid=GridLayout(this).apply{columnCount=2}
-        apps.forEachIndexed { i,name -> grid.addView(TextView(this).apply{text="${icons[i]}\n$name";gravity=Gravity.CENTER;textSize=14f;setTextColor(Color.WHITE);setPadding(8,12,8,12);setOnClickListener{openApp(name)}},GridLayout.LayoutParams().apply{width=0;height=94;columnSpec=GridLayout.spec(GridLayout.UNDEFINED,1f)}) }
+        desktop.removeAllViews()
+        desktop.setBackgroundColor(0xFF315E91.toInt())
+        val grid=GridLayout(this).apply{columnCount=4;setPadding(8,10,8,90)}
+        val order=prefs.getString("app_order","")!!.split("|").filter{it in apps}.let{it+apps.filterNot{a->a in it}}
+        order.forEach { name ->
+            val idx=apps.indexOf(name)
+            val tile=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;gravity=Gravity.CENTER;setPadding(4,8,4,8)}
+            tile.addView(TextView(this).apply{text=icons[idx];textSize=30f;gravity=Gravity.CENTER})
+            tile.addView(TextView(this).apply{text=name;gravity=Gravity.CENTER;textSize=12f;setTextColor(Color.WHITE)})
+            tile.setOnClickListener{openApp(name)}
+            tile.setOnLongClickListener{val clip=android.content.ClipData.newPlainText("app",name);if(android.os.Build.VERSION.SDK_INT>=24)tile.startDragAndDrop(clip,View.DragShadowBuilder(tile),name,0)else tile.startDrag(clip,View.DragShadowBuilder(tile),name,0);true}
+            tile.setOnDragListener{v,e->
+                if(e.action==View.DragEvent.ACTION_DROP){val from=e.localState as? String;val to=name;if(from!=null&&from!=to){val children=(0 until grid.childCount).map{grid.getChildAt(it)};val fi=children.indexOfFirst{it.tag==from};val ti=children.indexOfFirst{it.tag==to};if(fi>=0&&ti>=0){val mutable=children.map{it.tag as String}.toMutableList();val temp=mutable[fi];mutable[fi]=mutable[ti];mutable[ti]=temp;prefs.edit().putString("app_order",mutable.joinToString("|")).apply();buildDesktop()}}};true}
+            tile.tag=name
+            grid.addView(tile,GridLayout.LayoutParams().apply{width=0;height=100;columnSpec=GridLayout.spec(GridLayout.UNDEFINED,1f)})
+        }
         val scroll=ScrollView(this);scroll.addView(grid);desktop.addView(scroll,FrameLayout.LayoutParams(-1,-1))
-        val bar=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER;setBackgroundColor(0xDDEAF5FF.toInt())}
-        bar.addView(Button(this).apply{text="Start";setOnClickListener{showStart()}})
-        listOf("📁","🌐","⚙","🧮","🎨").forEach { glyph -> bar.addView(Button(this).apply{text=glyph;setOnClickListener{openApp(when(glyph){"📁"->"Files";"🌐"->"Browser";"⚙"->"Settings";"🧮"->"Calculator";else->"Paint"})}}) }
-        desktop.addView(bar,FrameLayout.LayoutParams(-1,60,Gravity.BOTTOM))
+        val bar=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER;setBackgroundColor(0xE8F0F6FF.toInt());setPadding(5,4,5,4)}
+        bar.addView(Button(this).apply{text="⊞";textSize=22f;setOnClickListener{showStart()}})
+        listOf("📁","🌐","⚙️","🧮","🎨").forEach { glyph -> bar.addView(TextView(this).apply{text=glyph;textSize=19f;gravity=Gravity.CENTER;setPadding(9,8,9,8);setOnClickListener{openApp(when(glyph){"📁"->"Files";"🌐"->"Browser";"⚙️"->"Settings";"🧮"->"Calculator";else->"Paint"})}}) }
+        val spacer=View(this);bar.addView(spacer,LinearLayout.LayoutParams(0,1,1f))
+        val tray=TextView(this).apply{text="🔊";textSize=16f;gravity=Gravity.CENTER;setPadding(6,5,6,5);setOnClickListener{showVolumePanel()}}
+        bar.addView(tray)
+        val clock=TextView(this).apply{gravity=Gravity.CENTER;textSize=12f;setTextColor(0xFF23394D.toInt());setPadding(8,4,8,4)}
+        bar.addView(clock)
+        val updateClock=object:Runnable{override fun run(){clock.text=java.text.SimpleDateFormat("HH:mm\\n yyyy/MM/dd",java.util.Locale.getDefault()).format(java.util.Date());clock.postDelayed(this,1000)}}
+        clock.post(updateClock)
+        desktop.addView(bar,FrameLayout.LayoutParams(-1,64,Gravity.BOTTOM))
+    }
+    private fun showVolumePanel(){
+        val panel=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(20,18,20,18);setBackgroundColor(0xFFF0F5FA.toInt())}
+        panel.addView(TextView(this).apply{text="Quick settings • Sound";textSize=18f})
+        panel.addView(TextView(this).apply{text="Volume (device)";setPadding(0,12,0,4)})
+        val slider=SeekBar(this).apply{max=100;progress=50}
+        panel.addView(slider)
+        panel.addView(TextView(this).apply{text="Prototype slider • not connected to Android audio yet";textSize=12f})
+        val pop=PopupWindow(panel, min(360,desktop.width-30),220,true);pop.showAtLocation(desktop,Gravity.BOTTOM or Gravity.RIGHT,16,76)
     }
     private fun showStart(){
-        val panel=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(12,12,12,12);setBackgroundColor(0xFFF0F5FA.toInt())}
-        panel.addView(TextView(this).apply{text="PixPC S100";textSize=22f})
-        val search=EditText(this).apply{hint="Filter apps"}
+        val panel=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(18,18,18,18);setBackgroundColor(0xFFF0F5FA.toInt())}
+        panel.addView(TextView(this).apply{text="PixPC S100";textSize=22f;setTextColor(0xFF18344F.toInt())})
+        val search=EditText(this).apply{hint="Search apps"}
         panel.addView(search)
         val list=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
-        apps.forEachIndexed { i,n -> list.addView(Button(this).apply{text="${icons[i]}  $n";setOnClickListener{openApp(n)}}) }
-        val sc=ScrollView(this);sc.addView(list);panel.addView(sc)
-        val pop=PopupWindow(panel,min(580,desktop.width-30),min(850,desktop.height-90),true);pop.showAtLocation(desktop,Gravity.CENTER,0,0)
+        apps.forEachIndexed { i,n -> list.addView(Button(this).apply{text="${icons[i]}  ${n}";setOnClickListener{openApp(n)}}) }
+        val sc=ScrollView(this);sc.addView(list);panel.addView(sc,LinearLayout.LayoutParams(-1,0,1f))
+        search.addTextChangedListener(object:android.text.TextWatcher{override fun beforeTextChanged(s:CharSequence?,start:Int,count:Int,after:Int){};override fun onTextChanged(s:CharSequence?,start:Int,before:Int,count:Int){list.removeAllViews();apps.filter{it.contains(s.toString(),true)}.forEach{n->val i=apps.indexOf(n);list.addView(Button(this@MainActivity).apply{text="${icons[i]}  ${n}";setOnClickListener{openApp(n)}})}};override fun afterTextChanged(s:android.text.Editable?){}})
+        val pop=PopupWindow(panel,min(580,desktop.width-30),min(850,desktop.height-90),true);pop.showAtLocation(desktop,Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL,0,70)
     }
     private fun openApp(name:String){
         val panel=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(12,12,12,12);setBackgroundColor(0xFFF4F7FB.toInt())}
