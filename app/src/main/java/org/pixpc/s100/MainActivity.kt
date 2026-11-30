@@ -10,8 +10,6 @@ import android.graphics.Paint
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
-import android.webkit.WebView
-import android.webkit.WebViewClient
 import android.widget.*
 import android.os.Handler
 import android.os.Looper
@@ -19,6 +17,7 @@ import android.text.InputType
 import java.security.MessageDigest
 import android.net.Uri
 import kotlin.math.min
+import androidx.browser.customtabs.CustomTabsIntent
 
 class MainActivity : Activity() {
     private lateinit var desktop: FrameLayout
@@ -114,7 +113,7 @@ class MainActivity : Activity() {
         val popup=PopupWindow(panel,min(760,desktop.width-20),min(1100,desktop.height-80),true)
         when(name){
             "Files"->{panel.addView(TextView(this).apply{text="Choose a folder or file from your device:";setPadding(8,10,8,10)});panel.addView(Button(this).apply{text="Open file";setOnClickListener{launchPicker("file/*")}});panel.addView(Button(this).apply{text="Browse folders";setOnClickListener{launchPicker("*/*")}});panel.addView(TextView(this).apply{text="Android protects private folders. Use the system picker to grant access.";textSize=13f})}
-            "Browser","Internet Explorer"->{val address=EditText(this).apply{hint="Website or search";setSingleLine(true)};panel.addView(address);val web=WebView(this);web.settings.javaScriptEnabled=true;web.settings.domStorageEnabled=true;web.webViewClient=WebViewClient();web.setDownloadListener{url,userAgent,contentDisposition,mimeType,_ -> try{val req=DownloadManager.Request(Uri.parse(url)).setMimeType(mimeType).setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED).setTitle("PixPC download").setDescription("Downloading from browser");if(userAgent!=null)req.addRequestHeader("User-Agent",userAgent);val dm=getSystemService(DOWNLOAD_SERVICE) as DownloadManager;dm.enqueue(req);Toast.makeText(this@MainActivity,"Download started",Toast.LENGTH_LONG).show()}catch(e:Exception){Toast.makeText(this@MainActivity,"Download failed",Toast.LENGTH_LONG).show()}};panel.addView(Button(this).apply{text="Go";setOnClickListener{var u=address.text.toString().trim();if(!u.contains(".")||u.contains(" "))u="https://www.google.com/search?q="+Uri.encode(u) else if(!u.startsWith("http"))u="https://"+u;web.loadUrl(u)}});panel.addView(web,LinearLayout.LayoutParams(-1,0,1f));web.loadUrl("https://www.google.com")}
+            "Browser","Internet Explorer"->{val address=EditText(this).apply{hint="Website or search";setSingleLine(true)};panel.addView(address);panel.addView(Button(this).apply{text="Open in Chromium / Chrome";setOnClickListener{var u=address.text.toString().trim();if(u.isEmpty())u="https://www.google.com";if(!u.contains(".")||u.contains(" "))u="https://www.google.com/search?q="+Uri.encode(u) else if(!u.startsWith("http://")&&!u.startsWith("https://"))u="https://"+u;try{val custom=CustomTabsIntent.Builder().setShowTitle(true).build();custom.launchUrl(this@MainActivity,Uri.parse(u))}catch(e:Exception){try{startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(u)))}catch(_:Exception){Toast.makeText(this@MainActivity,"Chrome/Chromium browser not found",Toast.LENGTH_LONG).show()}}}});panel.addView(TextView(this).apply{text="PixPC opens websites using an installed Chromium-based browser. Downloads are handled by that browser.";setPadding(8,12,8,12)})}
             "Settings"->{panel.addView(TextView(this).apply{text="Display, sound and interaction";setPadding(0,8,0,8)});panel.addView(Button(this).apply{text="Change wallpaper color";setOnClickListener{desktop.setBackgroundColor(0xFF2860A8.toInt())}});panel.addView(Button(this).apply{text="Bright blue wallpaper";setOnClickListener{desktop.setBackgroundColor(0xFF2878C8.toInt())}});panel.addView(Button(this).apply{text="Dark wallpaper";setOnClickListener{desktop.setBackgroundColor(0xFF20242B.toInt())}});panel.addView(Button(this).apply{text="Reset wallpaper";setOnClickListener{desktop.setBackgroundColor(0xFF2878C8.toInt())}});panel.addView(TextView(this).apply{text="PixPC S100 • Android desktop prototype";setPadding(8,16,8,8)})}
             "Calculator"->{val display=EditText(this).apply{hint="0";textSize=26f;gravity=Gravity.END};panel.addView(display);val g=GridLayout(this).apply{columnCount=4};listOf("7","8","9","÷","4","5","6","×","1","2","3","-","C","0",".","+","=").forEach{key->g.addView(Button(this@MainActivity).apply{text=key;setOnClickListener{if(key=="C")display.setText("")else if(key=="="){try{display.setText(calculate(display.text.toString()))}catch(_:Exception){display.setText("Error")}}else display.append(key)}})};panel.addView(g)}
             "Notepad"->{val edit=EditText(this).apply{hint="Your notes";gravity=Gravity.TOP;minLines=10;setTextSize(17f);setText(prefs.getString("note",""))};panel.addView(edit,LinearLayout.LayoutParams(-1,0,1f));panel.addView(Button(this).apply{text="Save";setOnClickListener{prefs.edit().putString("note",edit.text.toString()).apply();Toast.makeText(this@MainActivity,"Saved",Toast.LENGTH_SHORT).show()}})}
@@ -147,10 +146,10 @@ class MainActivity : Activity() {
         if(Build.VERSION.SDK_INT>=33){perms.add(Manifest.permission.READ_MEDIA_IMAGES);perms.add(Manifest.permission.READ_MEDIA_VIDEO);perms.add(Manifest.permission.READ_MEDIA_AUDIO)}else perms.add(Manifest.permission.READ_EXTERNAL_STORAGE)
         perms.add(Manifest.permission.CAMERA);perms.add(Manifest.permission.ACCESS_COARSE_LOCATION);perms.add(Manifest.permission.ACCESS_FINE_LOCATION);if(Build.VERSION.SDK_INT>=31)perms.add(Manifest.permission.BLUETOOTH_CONNECT)
         panel.addView(Button(this).apply{text="Request photos, videos, music, camera and location";setOnClickListener{val needed=perms.filter{Build.VERSION.SDK_INT>=23&&checkSelfPermission(it)!=PackageManager.PERMISSION_GRANTED};if(needed.isEmpty())Toast.makeText(this@MainActivity,"Permissions already granted",Toast.LENGTH_SHORT).show() else requestPermissions(needed.toTypedArray(),810)}})
-        panel.addView(Button(this).apply{text="Wi-Fi settings";setOnClickListener{try{startActivity(Intent(android.provider.Settings.Panel.ACTION_WIFI))}catch(e:Exception){startActivity(Intent(android.provider.Settings.ACTION_WIFI_SETTINGS))}}})
-        panel.addView(Button(this).apply{text="Bluetooth settings";setOnClickListener{startActivity(Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS))}})
+        panel.addView(Button(this).apply{text="Wi-Fi quick control";setOnClickListener{try{startActivity(Intent(android.provider.Settings.Panel.ACTION_WIFI))}catch(e:Exception){startActivity(Intent(android.provider.Settings.ACTION_WIFI_SETTINGS))}}})
+        panel.addView(Button(this).apply{text="Bluetooth: request enable";setOnClickListener{try{startActivity(Intent(android.bluetooth.BluetoothAdapter.ACTION_REQUEST_ENABLE))}catch(e:Exception){startActivity(Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS))}}})
         panel.addView(Button(this).apply{text="Internet / network settings";setOnClickListener{startActivity(Intent(android.provider.Settings.ACTION_WIRELESS_SETTINGS))}})
-        panel.addView(TextView(this).apply{text="Android restricts direct control of Wi-Fi and Bluetooth on many versions. PixPC opens system controls instead of changing them silently.";setPadding(8,12,8,12)})
+        panel.addView(TextView(this).apply{text="Android restricts direct Wi-Fi and Bluetooth toggles for ordinary apps. PixPC uses the Android Wi-Fi panel and Bluetooth enable prompt.";setPadding(8,12,8,12)})
     }
     private fun inspectFile(uri:Uri){
         var name="Selected file";var size=-1L
