@@ -76,6 +76,22 @@ class MainActivity : Activity() {
         box.addView(TextView(this).apply{text="Status: planned • Not bootable in this build";setTextColor(0xFFB06000.toInt())})
         val w=PopupWindow(box,min(620,desktop.width-30),min(700,desktop.height-100),true);box.addView(Button(this).apply{text="Close";setOnClickListener{w.dismiss()}});w.showAtLocation(desktop,Gravity.CENTER,0,0)
     }
+    override fun onActivityResult(requestCode:Int,resultCode:Int,data:Intent?){
+        super.onActivityResult(requestCode,resultCode,data)
+        if(requestCode==WindowsRuntimeManager.REQUEST_WINDOWS_APP && resultCode==RESULT_OK){
+            val uri=data?.data ?: return
+            try {
+                contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            } catch (_:Exception) {}
+            val share=Intent(Intent.ACTION_SEND).apply{
+                type="application/octet-stream"
+                putExtra(Intent.EXTRA_STREAM,uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            try { startActivity(Intent.createChooser(share,"Open Windows app with a compatible runtime")) }
+            catch(_:Exception){Toast.makeText(this,"No compatible runtime app found",Toast.LENGTH_LONG).show()}
+        }
+    }
     private fun launchPicker(type:String){try{val intent=Intent(Intent.ACTION_OPEN_DOCUMENT).apply{addCategory(Intent.CATEGORY_OPENABLE);setType(type)};startActivityForResult(intent,1)}catch(e:Exception){Toast.makeText(this,"Picker unavailable",Toast.LENGTH_SHORT).show()}}
     private fun calculate(s:String):String{val t=s.replace("×","*").replace("÷","/");val parts=t.split(Regex("(?<=[+*/-])|(?=[+*/-])")).filter{it.isNotBlank()};if(parts.isEmpty())return "0";var v=parts[0].toDouble();var i=1;while(i+1<parts.size){val op=parts[i];val n=parts[i+1].toDouble();v=when(op){"+"->v+n;"-"->v-n;"*"->v*n;"/"->v/n;else->v};i+=2};return if(v%1==0.0)v.toLong().toString()else v.toString()}
     private class DrawingView(ctx:android.content.Context):View(ctx){val paths=mutableListOf<Pair<FloatArray,Int>>();var color=Color.BLACK;var points=mutableListOf<Float>();private val p=Paint().apply{strokeWidth=8f;strokeCap=Paint.Cap.ROUND;style=Paint.Style.STROKE};override fun onDraw(c:Canvas){c.drawColor(Color.WHITE);paths.forEach{(arr,col)->p.color=col;for(i in 2 until arr.size step 2)c.drawLine(arr[i-2],arr[i-1],arr[i],arr[i+1],p)};p.color=color;for(i in 2 until points.size step 2)c.drawLine(points[i-2],points[i-1],points[i],points[i+1],p)};override fun onTouchEvent(e:MotionEvent):Boolean{when(e.action){MotionEvent.ACTION_DOWN->{points= mutableListOf(e.x,e.y);invalidate();return true};MotionEvent.ACTION_MOVE->{points.add(e.x);points.add(e.y);invalidate()};MotionEvent.ACTION_UP->{paths.add(points.toFloatArray() to color);points= mutableListOf();invalidate()}};return true};fun clear(){paths.clear();points.clear();invalidate()}}
