@@ -42,6 +42,8 @@ class MainActivity : Activity() {
     private val minimizedApps=linkedSetOf<String>()
     private var taskbarButtons:LinearLayout?=null
     private var pendingRestoreName:String?=null
+    private var pendingCopyUri:Uri?=null
+    private var pendingMove=false
     private val apps=listOf("Files","Internet Explorer","Recycle Bin","Settings","Calculator","Notepad","Photos","Paint","Camera","Music","Video","PDF Viewer","Downloads","Antivirus","Permissions","Games","Minesweeper","Solitaire","Snake","PixPlatform","PC Systems","About PixPC")
     private val icons=listOf("📁","🌐","🗑","⚙️","🧮","📝","🖼️","🎨","📷","🎵","🎬","📄","⬇️","🛡️","🔐","🎮","💣","🃏","🐍","🕹️","🖥️","💻")
     private val prefs by lazy { getSharedPreferences("pixpc", MODE_PRIVATE) }
@@ -195,10 +197,18 @@ class MainActivity : Activity() {
                             while(cur.moveToNext()){
                                 val id=cur.getString(0);val label=cur.getString(1)?: "Unnamed";val mime=cur.getString(2)?: "*/*"
                                 val itemUri=DocumentsContract.buildDocumentUriUsingTree(treeUri,id)
-                                listing.addView(Button(this).apply{text=(if(mime=="vnd.android.document/directory")"📁 " else "📄 ")+label;setOnClickListener{
-                                    if(mime=="vnd.android.document/directory")showFolder(treeUri,itemUri)
-                                    else try{startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(itemUri,mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))}catch(_:Exception){Toast.makeText(this@MainActivity,"No app can open this file",Toast.LENGTH_SHORT).show()}
-                                }})
+                                listing.addView(Button(this).apply{
+                                    text=(if(mime=="vnd.android.document/directory")"📁 " else "📄 ")+label
+                                    setOnClickListener{
+                                        if(mime=="vnd.android.document/directory")showFolder(treeUri,itemUri)
+                                        else try{startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(itemUri,mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))}catch(_:Exception){Toast.makeText(this@MainActivity,"No app can open this file",Toast.LENGTH_SHORT).show()}
+                                    }
+                                    setOnLongClickListener{
+                                        val rename=EditText(this@MainActivity).apply{setText(label)}
+                                        android.app.AlertDialog.Builder(this@MainActivity).setTitle("Rename file or folder").setView(rename).setPositiveButton("Rename"){_,_->try{if(Build.VERSION.SDK_INT>=24){DocumentsContract.renameDocument(contentResolver,itemUri,rename.text.toString().trim());showFolder(treeUri,folderUri)}else Toast.makeText(this@MainActivity,"Rename requires Android 7 or newer",Toast.LENGTH_SHORT).show()}catch(ex:Exception){Toast.makeText(this@MainActivity,"Rename failed: "+ex.message,Toast.LENGTH_LONG).show()}}.setNegativeButton("Cancel",null).show()
+                                        true
+                                    }
+                                })
                             }
                         }
                     }catch(ex:Exception){status.text="Could not read folder: "+ex.message}
@@ -208,6 +218,8 @@ class MainActivity : Activity() {
                 panel.addView(Button(this).apply{text="Create folder";setOnClickListener{try{val tree=activeTree;val folder=activeFolder;if(tree!=null&&folder!=null){val id=DocumentsContract.getDocumentId(folder);val parent=DocumentsContract.buildDocumentUriUsingTree(tree,id);DocumentsContract.createDocument(contentResolver,parent,DocumentsContract.Document.MIME_TYPE_DIR,"New Folder");showFolder(tree,folder)}else status.text="Choose a folder first"}catch(ex:Exception){status.text="Folder creation failed: "+ex.message}}})
                 panel.addView(Button(this).apply{text="Create text file";setOnClickListener{try{startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).setType("text/plain").putExtra(Intent.EXTRA_TITLE,"New note.txt"),814)}catch(_:Exception){status.text="Cannot create file"}}})
                 panel.addView(Button(this).apply{text="Open one file";setOnClickListener{launchPicker("*/*")}})
+                panel.addView(Button(this).apply{text="Copy file";setOnClickListener{pendingMove=false;launchPicker("*/*",821)}})
+                panel.addView(Button(this).apply{text="Move file";setOnClickListener{pendingMove=true;launchPicker("*/*",821)}})
                 val saved=prefs.getString("picked_tree","")
                 if(!saved.isNullOrEmpty())try{val tree=Uri.parse(saved);val root=DocumentsContract.buildDocumentUriUsingTree(tree,DocumentsContract.getTreeDocumentId(tree));showFolder(tree,root)}catch(_:Exception){}
                 panel.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
@@ -436,6 +448,25 @@ class MainActivity : Activity() {
                         val items=prefs.getStringSet("trash_items",emptySet())!!.toMutableSet();items.add("$stored|$displayName");prefs.edit().putStringSet("trash_items",items).apply()
                         Toast.makeText(this,if(originalRemoved)"Moved to Recycle Bin" else "Copy saved; original could not be removed",Toast.LENGTH_LONG).show()
                     }catch(ex:Exception){Toast.makeText(this,"Recycle Bin failed: "+ex.message,Toast.LENGTH_LONG).show()}
+                }
+                821->{
+                    pendingCopyUri=uri
+                    val display=contentResolver.query(uri,arrayOf(OpenableColumns.DISPLAY_NAME),null,null,null)?.use{if(it.moveToFirst())it.getString(0) else "Copied file"}?:"Copied file"
+                    val code=if(pendingMove)823 else 822
+                    try{startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).setType("*/*").putExtra(Intent.EXTRA_TITLE,display),code)}catch(ex:Exception){pendingCopyUri=null;Toast.makeText(this,"Cannot choose destination: "+ex.message,Toast.LENGTH_LONG).show()}
+                }
+                822,823->{
+                    val source=pendingCopyUri
+                    if(source!=null){
+                        try{
+                            val input=contentResolver.openInputStream(source) ?: throw IllegalStateException("Source is unavailable")
+                            val output=contentResolver.openOutputStream(uri) ?: throw IllegalStateException("Destination is unavailable")
+                            input.use{src->output.use{dst->src.copyTo(dst)}}
+                            if(requestCode==823)try{DocumentsContract.deleteDocument(contentResolver,source)}catch(_:Exception){}
+                            Toast.makeText(this,if(requestCode==823)"File moved" else "File copied",Toast.LENGTH_SHORT).show()
+                        }catch(ex:Exception){Toast.makeText(this,"Copy or move failed: "+ex.message,Toast.LENGTH_LONG).show()}
+                        pendingCopyUri=null
+                    }
                 }
                 820->{
                     val stored=pendingRestoreName
