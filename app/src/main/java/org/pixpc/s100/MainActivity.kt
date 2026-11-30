@@ -34,12 +34,14 @@ import android.webkit.CookieManager
 import android.webkit.URLUtil
 import android.app.DownloadManager
 import android.os.Environment
+import java.io.File
 
 class MainActivity : Activity() {
     private lateinit var desktop: FrameLayout
     private val openWindows=mutableMapOf<String,PopupWindow>()
     private val minimizedApps=linkedSetOf<String>()
     private var taskbarButtons:LinearLayout?=null
+    private var pendingRestoreName:String?=null
     private val apps=listOf("Files","Internet Explorer","Recycle Bin","Settings","Calculator","Notepad","Photos","Paint","Camera","Music","Video","PDF Viewer","Downloads","Antivirus","Permissions","Games","Minesweeper","Solitaire","Snake","PixPlatform","PC Systems","About PixPC")
     private val icons=listOf("📁","🌐","🗑","⚙️","🧮","📝","🖼️","🎨","📷","🎵","🎬","📄","⬇️","🛡️","🔐","🎮","💣","🃏","🐍","🕹️","🖥️","💻")
     private val prefs by lazy { getSharedPreferences("pixpc", MODE_PRIVATE) }
@@ -178,18 +180,18 @@ class MainActivity : Activity() {
                 val status=TextView(this).apply{text="Select a folder to browse its files.";setPadding(8,8,8,8)}
                 val listing=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
                 val scroll=ScrollView(this);scroll.addView(listing)
-                fun showFolder(uri:Uri){
+                fun showFolder(treeUri:Uri,folderUri:Uri){
                     listing.removeAllViews()
                     status.text="Folder selected"
                     try{
-                        val treeId=DocumentsContract.getTreeDocumentId(uri)
-                        val children=DocumentsContract.buildChildDocumentsUriUsingTree(uri,treeId)
+                        val folderId=DocumentsContract.getDocumentId(folderUri)
+                        val children=DocumentsContract.buildChildDocumentsUriUsingTree(treeUri,folderId)
                         contentResolver.query(children,arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID,DocumentsContract.Document.COLUMN_DISPLAY_NAME,DocumentsContract.Document.COLUMN_MIME_TYPE),null,null,DocumentsContract.Document.COLUMN_DISPLAY_NAME)?.use{cur->
                             while(cur.moveToNext()){
                                 val id=cur.getString(0);val label=cur.getString(1)?: "Unnamed";val mime=cur.getString(2)?: "*/*"
-                                val itemUri=DocumentsContract.buildDocumentUriUsingTree(uri,id)
+                                val itemUri=DocumentsContract.buildDocumentUriUsingTree(treeUri,id)
                                 listing.addView(Button(this).apply{text=(if(mime=="vnd.android.document/directory")"📁 " else "📄 ")+label;setOnClickListener{
-                                    if(mime=="vnd.android.document/directory")showFolder(itemUri)
+                                    if(mime=="vnd.android.document/directory")showFolder(treeUri,itemUri)
                                     else try{startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(itemUri,mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))}catch(_:Exception){Toast.makeText(this@MainActivity,"No app can open this file",Toast.LENGTH_SHORT).show()}
                                 }})
                             }
@@ -201,7 +203,7 @@ class MainActivity : Activity() {
                 panel.addView(Button(this).apply{text="Create text file";setOnClickListener{try{startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).setType("text/plain").putExtra(Intent.EXTRA_TITLE,"New note.txt"),814)}catch(_:Exception){status.text="Cannot create file"}}})
                 panel.addView(Button(this).apply{text="Open one file";setOnClickListener{launchPicker("*/*")}})
                 val saved=prefs.getString("picked_tree","")
-                if(!saved.isNullOrEmpty())try{showFolder(Uri.parse(saved))}catch(_:Exception){}
+                if(!saved.isNullOrEmpty())try{showFolder(Uri.parse(saved),Uri.parse(saved))}catch(_:Exception){}
                 panel.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
                 panel.addView(TextView(this).apply{text="Only shared folders are visible. Android keeps private app folders protected.";textSize=12f})
             }
@@ -328,7 +330,21 @@ class MainActivity : Activity() {
             "Solitaire"->{panel.addView(TextView(this).apply{text="Simple card-order challenge: tap cards in sequence.";setPadding(8,10,8,10)});val cards=(1..13).shuffled().take(5);var next=1;cards.forEach{n->panel.addView(Button(this@MainActivity).apply{text="Card $n";setOnClickListener{if(n==next){text="✓";next++}else Toast.makeText(this@MainActivity,"Try the next number",Toast.LENGTH_SHORT).show()}})};panel.addView(Button(this).apply{text="Restart";setOnClickListener{openApp(name)}})}
             "Snake"->{var score=0;panel.addView(TextView(this).apply{text="Snake mini challenge";setPadding(8,8,8,8)});val scoreText=TextView(this).apply{text="Score: 0"};panel.addView(scoreText);val dirs=LinearLayout(this);listOf("↑","←","↓","→").forEach{d->dirs.addView(Button(this@MainActivity).apply{text=d;setOnClickListener{score++;scoreText.text="Score: $score";if(score>=15)scoreText.text="Score: $score • restart!"}})};panel.addView(dirs);panel.addView(Button(this).apply{text="Reset";setOnClickListener{openApp(name)}})}
             "PixPlatform"->{var jumps=0;val status=TextView(this).apply{text="Reach 10 jumps!";setPadding(8,20,8,20)};panel.addView(status);panel.addView(Button(this).apply{text="Jump ⬆";setOnClickListener{jumps++;status.text="Jump $jumps / 10"+if(jumps>=10)" • level complete!"else""}});panel.addView(Button(this).apply{text="Restart";setOnClickListener{openApp(name)}})}
-            "Recycle Bin"->{panel.addView(TextView(this).apply{text="Recycle Bin is empty. Files deleted through this prototype aren't collected here.";setPadding(8,24,8,24)})}
+            "Recycle Bin"->{
+                val items=prefs.getStringSet("trash_items",emptySet())!!.toMutableSet()
+                panel.addView(TextView(this).apply{text="PixPC Recycle Bin";setPadding(8,8,8,8)})
+                panel.addView(Button(this).apply{text="Move a file to Recycle Bin";setOnClickListener{launchPicker("*/*",819)}})
+                if(items.isEmpty())panel.addView(TextView(this).apply{text="Recycle Bin is empty.";setPadding(8,20,8,20)})
+                items.forEach{entry->
+                    val parts=entry.split("|",limit=2);val stored=parts[0];val display=if(parts.size>1)parts[1] else stored
+                    val row=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
+                    row.addView(TextView(this).apply{text=display;setPadding(6,8,6,8)},LinearLayout.LayoutParams(0,-2,1f))
+                    row.addView(Button(this).apply{text="Restore";setOnClickListener{pendingRestoreName=stored;try{startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).setType("*/*").putExtra(Intent.EXTRA_TITLE,display),820)}catch(_:Exception){Toast.makeText(this@MainActivity,"Cannot restore file",Toast.LENGTH_SHORT).show()}}})
+                    row.addView(Button(this).apply{text="Delete";setOnClickListener{File(filesDir,"pixpc_trash/$stored").delete();items.remove(entry);prefs.edit().putStringSet("trash_items",items).apply();openApp("Recycle Bin")}})
+                    panel.addView(row)
+                }
+                panel.addView(TextView(this).apply{text="Files are copied into PixPC's private storage before the original is removed. If Android refuses deletion, the original may remain.";textSize=12f;setPadding(8,12,8,8)})
+            }
             "About PixPC"->{panel.addView(TextView(this).apply{text="PixPC S100\nNative Android prototype\nVersion 0.2";textSize=18f;setPadding(10,24,10,24)})}
             else->{panel.addView(TextView(this).apply{text="Prototype";setPadding(10,24,10,24)})}
         }
@@ -381,6 +397,32 @@ class MainActivity : Activity() {
                 816->{try{startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri,"video/*").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))}catch(_:Exception){Toast.makeText(this,"No video player available",Toast.LENGTH_SHORT).show()}}
                 817->{try{startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri,"application/pdf").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))}catch(_:Exception){Toast.makeText(this,"No PDF reader available",Toast.LENGTH_SHORT).show()}}
                 818->{try{contentResolver.takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION);val bitmap=contentResolver.openInputStream(uri)?.use{BitmapFactory.decodeStream(it)};if(bitmap!=null){desktop.background=BitmapDrawable(resources,bitmap);prefs.edit().putString("wallpaper_uri",uri.toString()).apply()}}catch(ex:Exception){Toast.makeText(this,"Wallpaper failed: "+ex.message,Toast.LENGTH_LONG).show()}}
+                819->{
+                    try{
+                        val displayName=contentResolver.query(uri,arrayOf(OpenableColumns.DISPLAY_NAME),null,null,null)?.use{if(it.moveToFirst())it.getString(0) else "file"}?:"file"
+                        val dir=File(filesDir,"pixpc_trash");dir.mkdirs()
+                        val stored=System.currentTimeMillis().toString()+"_"+displayName.replace(Regex("[^A-Za-z0-9._-]"),"_")
+                        val target=File(dir,stored)
+                        contentResolver.openInputStream(uri)?.use{input->target.outputStream().use{output->input.copyTo(output)}}
+                        var originalRemoved=false
+                        try{originalRemoved=DocumentsContract.deleteDocument(contentResolver,uri)}catch(_:Exception){}
+                        val items=prefs.getStringSet("trash_items",emptySet())!!.toMutableSet();items.add("$stored|$displayName");prefs.edit().putStringSet("trash_items",items).apply()
+                        Toast.makeText(this,if(originalRemoved)"Moved to Recycle Bin" else "Copy saved; original could not be removed",Toast.LENGTH_LONG).show()
+                    }catch(ex:Exception){Toast.makeText(this,"Recycle Bin failed: "+ex.message,Toast.LENGTH_LONG).show()}
+                }
+                820->{
+                    val stored=pendingRestoreName
+                    if(stored!=null){
+                        try{
+                            val source=File(filesDir,"pixpc_trash/$stored")
+                            contentResolver.openOutputStream(uri)?.use{out->source.inputStream().use{input->input.copyTo(out)}}
+                            source.delete()
+                            val items=prefs.getStringSet("trash_items",emptySet())!!.toMutableSet();items.removeAll{it.startsWith("$stored|")};prefs.edit().putStringSet("trash_items",items).apply()
+                            Toast.makeText(this,"File restored",Toast.LENGTH_SHORT).show()
+                        }catch(ex:Exception){Toast.makeText(this,"Restore failed: "+ex.message,Toast.LENGTH_LONG).show()}
+                        pendingRestoreName=null
+                    }
+                }
             }
         }
         if(requestCode==WindowsRuntimeManager.REQUEST_WINDOWS_APP && resultCode==RESULT_OK){
