@@ -145,7 +145,7 @@ class MainActivity : Activity() {
         panel.addView(TextView(this).apply{text="PixPC permissions • Android permission prompts";setPadding(8,8,8,8);textSize=16f})
         val perms=mutableListOf<String>()
         if(Build.VERSION.SDK_INT>=33){perms.add(Manifest.permission.READ_MEDIA_IMAGES);perms.add(Manifest.permission.READ_MEDIA_VIDEO);perms.add(Manifest.permission.READ_MEDIA_AUDIO)}else perms.add(Manifest.permission.READ_EXTERNAL_STORAGE)
-        perms.add(Manifest.permission.CAMERA);perms.add(Manifest.permission.ACCESS_COARSE_LOCATION);perms.add(Manifest.permission.ACCESS_FINE_LOCATION)
+        perms.add(Manifest.permission.CAMERA);perms.add(Manifest.permission.ACCESS_COARSE_LOCATION);perms.add(Manifest.permission.ACCESS_FINE_LOCATION);if(Build.VERSION.SDK_INT>=31)perms.add(Manifest.permission.BLUETOOTH_CONNECT)
         panel.addView(Button(this).apply{text="Request photos, videos, music, camera and location";setOnClickListener{val needed=perms.filter{Build.VERSION.SDK_INT>=23&&checkSelfPermission(it)!=PackageManager.PERMISSION_GRANTED};if(needed.isEmpty())Toast.makeText(this@MainActivity,"Permissions already granted",Toast.LENGTH_SHORT).show() else requestPermissions(needed.toTypedArray(),810)}})
         panel.addView(Button(this).apply{text="Wi-Fi settings";setOnClickListener{try{startActivity(Intent(android.provider.Settings.Panel.ACTION_WIFI))}catch(e:Exception){startActivity(Intent(android.provider.Settings.ACTION_WIFI_SETTINGS))}}})
         panel.addView(Button(this).apply{text="Bluetooth settings";setOnClickListener{startActivity(Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS))}})
