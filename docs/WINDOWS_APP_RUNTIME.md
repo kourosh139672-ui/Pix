@@ -1,19 +1,21 @@
-# PixPC S100 Windows App Runtime
+# PixPC S100 Windows App Runtime Integration
 
 PixPC is an Android desktop-style app. Android devices already run on the Linux kernel; PixPC does not boot another Linux or Windows kernel.
 
-## Current wiring
-- PC Systems opens a Windows app file picker for EXE/MSI files.
-- `WindowsRuntimeManager` is the Android-side entry point for runtime integration.
-- This is a launcher scaffold only. It does not execute selected files yet.
+## Current integration
+- PC Systems provides a Windows .EXE/.MSI document picker.
+- MainActivity receives the selected content URI and opens Android's share chooser with read access.
+- If a compatible, separately installed runtime app accepts the shared file, Android can hand the file off to it.
+- `WindowsRuntimeManager` is the Android-side picker entry point.
 
-## Runtime target
-A compatible user-space stack (Wine plus a suitable CPU translation layer when needed and graphics/audio/input integration) would need to be built and packaged for supported Android ABI(s), then invoked through JNI or a carefully isolated runtime process. Compatibility varies by app, device, and architecture.
+## Important limitation
+This is an external handoff bridge, not an embedded Wine/Box64 runtime. PixPC does not currently execute Windows binaries itself. A real bundled runtime would require native Wine/Box64 builds, graphics/audio/input integration, Android process and executable restrictions review, and device testing.
 
-## Milestones
-1. Add a packaged native runtime for a supported ABI and licensing review.
-2. Connect selected document URI access to the runtime's file staging/access layer.
-3. Implement window rendering, keyboard/mouse mapping, audio, and lifecycle.
-4. Add diagnostics and app compatibility checks.
+## Linux base
+Android uses the Linux kernel underneath. PixPC does not need to boot a separate Linux kernel for this design.
 
-No Windows VM or full OS image is planned in this approach.
+## Planned milestones
+1. Establish a supported runtime integration and licensing review.
+2. Integrate native runtime binaries for supported Android ABI(s), if feasible.
+3. Build window rendering, keyboard/mouse mapping, audio, and lifecycle integration.
+4. Test on-device and document app compatibility.
