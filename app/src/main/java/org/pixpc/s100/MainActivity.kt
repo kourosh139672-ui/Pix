@@ -75,6 +75,7 @@ class MainActivity : Activity() {
     private fun buildDesktop(){
         desktop.removeAllViews()
         desktop.setBackgroundColor(0xFF315E91.toInt())
+        prefs.getString("wallpaper_uri",null)?.let{saved->try{val bmp=contentResolver.openInputStream(Uri.parse(saved))?.use{BitmapFactory.decodeStream(it)};if(bmp!=null)desktop.background=BitmapDrawable(resources,bmp)}catch(_:Exception){}}
         val grid=GridLayout(this).apply{columnCount=4;setPadding(8,10,8,90)}
         val order=prefs.getString("app_order","")!!.split("|").filter{it in apps}.let{it+apps.filterNot{a->a in it}}
         order.forEach { name ->
@@ -224,7 +225,9 @@ class MainActivity : Activity() {
                 val reload=Button(this).apply{text="↻"}
                 val bookmark=Button(this).apply{text="☆"}
                 val history=Button(this).apply{text="History"}
-                nav.addView(back);nav.addView(reload);nav.addView(bookmark);nav.addView(history)
+                val newTab=Button(this).apply{text="+"}
+                val tabsButton=Button(this).apply{text="Tabs"}
+                nav.addView(back);nav.addView(reload);nav.addView(bookmark);nav.addView(history);nav.addView(newTab);nav.addView(tabsButton)
                 val progress=ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal).apply{max=100;visibility=View.GONE}
                 panel.addView(address)
                 panel.addView(controls)
@@ -265,29 +268,48 @@ class MainActivity : Activity() {
                         }catch(e:Exception){Toast.makeText(this@MainActivity,"Download failed: ${e.message}",Toast.LENGTH_LONG).show()}
                     }
                 }
-                panel.addView(browser,LinearLayout.LayoutParams(-1,0,1f))
+                val browserHost=FrameLayout(this)
+                browserHost.addView(browser,FrameLayout.LayoutParams(-1,-1))
+                panel.addView(browserHost,LinearLayout.LayoutParams(-1,0,1f))
+                val browserTabs=mutableListOf(browser)
+                var activeBrowser=browser
                 fun loadAddress(){
                     var u=address.text.toString().trim()
                     if(u.isEmpty())u="https://www.google.com"
                     if(!u.contains(".")||u.contains(" "))u="https://www.google.com/search?q="+Uri.encode(u)
                     else if(!u.startsWith("http://")&&!u.startsWith("https://"))u="https://"+u
-                    browser.loadUrl(u)
+                    activeBrowser.loadUrl(u)
                 }
                 val mobileUserAgent=browser.settings.userAgentString
                 fun applyDesktopMode(enabled:Boolean){
-                    browser.settings.userAgentString=if(enabled)
+                    activeBrowser.settings.userAgentString=if(enabled)
                         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
                     else mobileUserAgent
-                    browser.settings.useWideViewPort=true
-                    browser.settings.loadWithOverviewMode=enabled
-                    browser.reload()
+                    activeBrowser.settings.useWideViewPort=true
+                    activeBrowser.settings.loadWithOverviewMode=enabled
+                    activeBrowser.reload()
+                }
+                newTab.setOnClickListener{
+                    val tab=WebView(this@MainActivity).apply{
+                        settings.javaScriptEnabled=true
+                        settings.domStorageEnabled=true
+                        settings.useWideViewPort=true
+                        settings.loadWithOverviewMode=true
+                        webViewClient=object:WebViewClient(){override fun onPageFinished(view:WebView?,url:String?){if(!url.isNullOrEmpty()){address.setText(url);val h=prefs.getStringSet("browser_history",emptySet())!!.toMutableSet();h.add(url);prefs.edit().putStringSet("browser_history",h).apply()}}}
+                        webChromeClient=object:WebChromeClient(){override fun onProgressChanged(view:WebView?,value:Int){progress.progress=value;progress.visibility=if(value>=100)View.GONE else View.VISIBLE}}
+                    }
+                    browserTabs.add(tab);activeBrowser=tab;browserHost.removeAllViews();browserHost.addView(tab,FrameLayout.LayoutParams(-1,-1));tab.loadUrl("https://www.google.com")
+                }
+                tabsButton.setOnClickListener{
+                    val names=browserTabs.mapIndexed{i,w->"Tab "+(i+1)+": "+(w.url?: "New tab")}
+                    android.app.AlertDialog.Builder(this@MainActivity).setTitle("Open tabs").setItems(names.toTypedArray()){_,which->activeBrowser=browserTabs[which];browserHost.removeAllViews();browserHost.addView(activeBrowser,FrameLayout.LayoutParams(-1,-1));address.setText(activeBrowser.url?: "")}.show()
                 }
                 desktopMode.setOnCheckedChangeListener{_,checked->applyDesktopMode(checked)}
                 go.setOnClickListener{loadAddress()}
-                back.setOnClickListener{if(browser.canGoBack())browser.goBack()}
-                reload.setOnClickListener{browser.reload()}
+                back.setOnClickListener{if(activeBrowser.canGoBack())activeBrowser.goBack()}
+                reload.setOnClickListener{activeBrowser.reload()}
                 bookmark.setOnClickListener{
-                    val url=browser.url
+                    val url=activeBrowser.url
                     if(!url.isNullOrEmpty()){
                         val saved=prefs.getStringSet("browser_bookmarks",emptySet())!!.toMutableSet()
                         saved.add(url);prefs.edit().putStringSet("browser_bookmarks",saved).apply()
@@ -297,7 +319,7 @@ class MainActivity : Activity() {
                 history.setOnClickListener{
                     val items=(prefs.getStringSet("browser_bookmarks",emptySet())!!.toList()+prefs.getStringSet("browser_history",emptySet())!!.toList()).distinct()
                     if(items.isEmpty())Toast.makeText(this@MainActivity,"No history or bookmarks yet",Toast.LENGTH_SHORT).show()
-                    else android.app.AlertDialog.Builder(this@MainActivity).setTitle("History and bookmarks").setItems(items.toTypedArray()){_,which->browser.loadUrl(items[which])}.show()
+                    else android.app.AlertDialog.Builder(this@MainActivity).setTitle("History and bookmarks").setItems(items.toTypedArray()){_,which->activeBrowser.loadUrl(items[which])}.show()
                 }
                 address.setOnEditorActionListener{_,_,_->loadAddress();true}
                 browser.loadUrl("https://www.google.com")
