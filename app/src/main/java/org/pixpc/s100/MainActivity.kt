@@ -1,6 +1,7 @@
 package org.pixpc.s100
 
 import android.app.Activity
+import android.media.AudioManager
 import android.os.Bundle
 import android.content.Intent
 import android.graphics.Color
@@ -84,9 +85,11 @@ class MainActivity : Activity() {
         val panel=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(20,18,20,18);setBackgroundColor(0xFFF0F5FA.toInt())}
         panel.addView(TextView(this).apply{text="Quick settings • Sound";textSize=18f})
         panel.addView(TextView(this).apply{text="Volume (device)";setPadding(0,12,0,4)})
-        val slider=SeekBar(this).apply{max=100;progress=50}
+        val audio=getSystemService(AUDIO_SERVICE) as AudioManager
+        val maxVolume=audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+        val slider=SeekBar(this).apply{max=maxVolume;progress=audio.getStreamVolume(AudioManager.STREAM_MUSIC);setOnSeekBarChangeListener(object:SeekBar.OnSeekBarChangeListener{override fun onProgressChanged(s:SeekBar?,v:Int,user:Boolean){if(user)audio.setStreamVolume(AudioManager.STREAM_MUSIC,v,0)};override fun onStartTrackingTouch(s:SeekBar?){};override fun onStopTrackingTouch(s:SeekBar?){} })}
         panel.addView(slider)
-        panel.addView(TextView(this).apply{text="Prototype slider • not connected to Android audio yet";textSize=12f})
+        panel.addView(TextView(this).apply{text="Adjust media volume";textSize=12f})
         val pop=PopupWindow(panel, min(360,desktop.width-30),220,true);pop.showAtLocation(desktop,Gravity.BOTTOM or Gravity.RIGHT,16,76)
     }
     private fun showStart(){
@@ -102,7 +105,12 @@ class MainActivity : Activity() {
     }
     private fun openApp(name:String){
         val panel=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(12,12,12,12);setBackgroundColor(0xFFF4F7FB.toInt())}
-        panel.addView(TextView(this).apply{text=name;textSize=22f;setTextColor(0xFF18344F.toInt())})
+        val titlebar=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL;setBackgroundColor(0xFFDCE8F5.toInt())}
+        val titleText=TextView(this).apply{text=name;textSize=18f;setTextColor(0xFF18344F.toInt());setPadding(12,10,8,10)}
+        titlebar.addView(titleText,LinearLayout.LayoutParams(0,-2,1f))
+        titlebar.addView(Button(this).apply{text="−";setOnClickListener{popup.dismiss()}})
+        titlebar.addView(Button(this).apply{text="×";setOnClickListener{popup.dismiss()}})
+        panel.addView(titlebar)
         val popup=PopupWindow(panel,min(760,desktop.width-20),min(1100,desktop.height-80),true)
         when(name){
             "Files"->{panel.addView(TextView(this).apply{text="Choose a folder or file from your device:";setPadding(8,10,8,10)});panel.addView(Button(this).apply{text="Open file";setOnClickListener{launchPicker("file/*")}});panel.addView(Button(this).apply{text="Browse folders";setOnClickListener{launchPicker("*/*")}});panel.addView(TextView(this).apply{text="Android protects private folders. Use the system picker to grant access.";textSize=13f})}
@@ -126,7 +134,11 @@ class MainActivity : Activity() {
             "About PixPC"->{panel.addView(TextView(this).apply{text="PixPC S100\nNative Android prototype\nVersion 0.2";textSize=18f;setPadding(10,24,10,24)})}
             else->{panel.addView(TextView(this).apply{text="Prototype";setPadding(10,24,10,24)})}
         }
-        panel.addView(Button(this).apply{text="Close";setOnClickListener{popup.dismiss()}})
+        var startX=0f;var startY=0f
+        titlebar.setOnTouchListener{v,e->when(e.action){
+            MotionEvent.ACTION_DOWN->{startX=e.rawX-panel.translationX;startY=e.rawY-panel.translationY;true}
+            MotionEvent.ACTION_MOVE->{panel.translationX=e.rawX-startX;panel.translationY=e.rawY-startY;true}
+            else->false}}
         popup.showAtLocation(desktop,Gravity.CENTER,0,0)
     }
     private fun showSystemInfo(system:String){
