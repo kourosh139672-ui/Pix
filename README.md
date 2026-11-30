@@ -1,16 +1,15 @@
-# PixPhone S100
+# PixPC S100
 
-PixPhone is an experimental Android-based project targeting a hypothetical device named **S100**.
+PixPC S100 is an experimental desktop OS project. The initial milestone is a desktop UI prototype inspired by modern Windows-style desktop design, with its own PixPC branding.
 
-## Current milestone
-A minimal Kotlin Android app prototype is included to begin shaping the PixPhone interface.
+## Project status
+- UI prototype: `prototype/index.html`
+- OS foundation: planned Linux-based system
+- Windows `.exe` support: planned compatibility layer (Wine), not implemented
+- This is not yet a bootable operating system.
 
-- No built-in AI assistant.
-- Google Play is not bundled.
-- APK support depends on the Android base/runtime.
-- This repository is **not yet a bootable ROM or complete OS**.
+## Preview
+Open `prototype/index.html` in a browser to view the mock desktop.
 
-## Build the prototype
-Open the repository in Android Studio and sync Gradle. Build and run the app on a compatible Android device or emulator.
-
-See [S100 target notes](docs/S100-DEVICE.md) and [roadmap](docs/ROADMAP.md).
+## Roadmap
+See [ROADMAP.md](docs/ROADMAP.md).
