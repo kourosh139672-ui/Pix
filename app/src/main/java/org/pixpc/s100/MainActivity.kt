@@ -17,8 +17,8 @@ import kotlin.math.min
 
 class MainActivity : Activity() {
     private lateinit var desktop: FrameLayout
-    private val apps=listOf("Files","Browser","Recycle Bin","Settings","Calculator","Notepad","Photos","Paint","Games","Minesweeper","Solitaire","Snake","PixPlatform","About PixPC")
-    private val icons=listOf("📁","🌐","🗑","⚙️","🧮","📝","🖼️","🎨","🎮","💣","🃏","🐍","🕹️","💻")
+    private val apps=listOf("Files","Browser","Recycle Bin","Settings","Calculator","Notepad","Photos","Paint","Games","Minesweeper","Solitaire","Snake","PixPlatform","PC Systems","About PixPC")
+    private val icons=listOf("📁","🌐","🗑","⚙️","🧮","📝","🖼️","🎨","🎮","💣","🃏","🐍","🕹️","🖥️","💻")
     private val prefs by lazy { getSharedPreferences("pixpc", MODE_PRIVATE) }
     override fun onCreate(savedInstanceState:Bundle?) { super.onCreate(savedInstanceState); desktop=FrameLayout(this);desktop.setBackgroundColor(0xFF2878C8.toInt());setContentView(desktop);buildDesktop() }
     private fun buildDesktop(){
@@ -52,6 +52,7 @@ class MainActivity : Activity() {
             "Notepad"->{val edit=EditText(this).apply{hint="Your notes";gravity=Gravity.TOP;minLines=10;setTextSize(17f);setText(prefs.getString("note",""))};panel.addView(edit,LinearLayout.LayoutParams(-1,0,1f));panel.addView(Button(this).apply{text="Save";setOnClickListener{prefs.edit().putString("note",edit.text.toString()).apply();Toast.makeText(this@MainActivity,"Saved",Toast.LENGTH_SHORT).show()}})}
             "Photos"->{panel.addView(Button(this).apply{text="Choose a photo";setOnClickListener{launchPicker("image/*")}});panel.addView(TextView(this).apply{text="Open pictures using Android's secure picker.";setPadding(8,20,8,20)})}
             "Paint"->{val paintView=DrawingView(this);panel.addView(paintView,LinearLayout.LayoutParams(-1,0,1f));val tools=LinearLayout(this);listOf(Color.BLACK,Color.RED,Color.BLUE,Color.GREEN,Color.YELLOW).forEach{color->tools.addView(Button(this@MainActivity).apply{text="●";setTextColor(color);setOnClickListener{paintView.color=color}})};panel.addView(tools);panel.addView(Button(this).apply{text="Clear canvas";setOnClickListener{paintView.clear()}})}
+            "PC Systems"->{\n                panel.addView(TextView(this).apply{text="Choose a desktop operating system";setPadding(8,10,8,10)})\n                listOf("🐧 Linux","🪟 Windows").forEach{sys->panel.addView(Button(this@MainActivity).apply{text=sys;setOnClickListener{showSystemInfo(sys.substringAfter(" "))}})}\n                panel.addView(TextView(this).apply{text="Virtual-machine support is planned. Full OS boot is not implemented yet.";setPadding(8,16,8,8);textSize=13f})\n            }
             "Games"->{listOf("Minesweeper","Solitaire","Snake","PixPlatform").forEach{game->panel.addView(Button(this@MainActivity).apply{text="🎮 $game";setOnClickListener{openApp(game)}})}}
             "Minesweeper"->{val status=TextView(this).apply{text="Tap squares to reveal. Avoid hidden bombs!";setPadding(5,8,5,8)};panel.addView(status);val grid=GridLayout(this).apply{columnCount=5};val bombs=(1..25).shuffled().take(5).toSet();for(i in 1..25){grid.addView(Button(this@MainActivity).apply{text="□";setOnClickListener{if(i in bombs){text="💣";status.text="Bomb! Start a new board.";grid.isEnabled=false}else{text="•";status.text="Safe tile!"}}})};panel.addView(grid);panel.addView(Button(this).apply{text="New board";setOnClickListener{openApp(name)}})}
             "Solitaire"->{panel.addView(TextView(this).apply{text="Simple card-order challenge: tap cards in sequence.";setPadding(8,10,8,10)});val cards=(1..13).shuffled().take(5);var next=1;cards.forEach{n->panel.addView(Button(this@MainActivity).apply{text="Card $n";setOnClickListener{if(n==next){text="✓";next++}else Toast.makeText(this@MainActivity,"Try the next number",Toast.LENGTH_SHORT).show()}})};panel.addView(Button(this).apply{text="Restart";setOnClickListener{openApp(name)}})}
@@ -63,6 +64,13 @@ class MainActivity : Activity() {
         }
         panel.addView(Button(this).apply{text="Close";setOnClickListener{popup.dismiss()}})
         popup.showAtLocation(desktop,Gravity.CENTER,0,0)
+    }
+    private fun showSystemInfo(system:String){
+        val box=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(20,20,20,20);setBackgroundColor(0xFFF0F5FA.toInt())}
+        box.addView(TextView(this).apply{text=if(system=="Linux")"🐧 Linux environment" else "🪟 Windows environment";textSize=22f})
+        box.addView(TextView(this).apply{text=if(system=="Linux")"Linux VM support will require a compatible virtual-machine engine and OS image." else "Windows VM support will require a compatible virtual-machine engine and OS image.";setPadding(8,16,8,16)})
+        box.addView(TextView(this).apply{text="Status: planned • Not bootable in this build";setTextColor(0xFFB06000.toInt())})
+        val w=PopupWindow(box,min(620,desktop.width-30),min(700,desktop.height-100),true);box.addView(Button(this).apply{text="Close";setOnClickListener{w.dismiss()}});w.showAtLocation(desktop,Gravity.CENTER,0,0)
     }
     private fun launchPicker(type:String){try{val intent=Intent(Intent.ACTION_OPEN_DOCUMENT).apply{addCategory(Intent.CATEGORY_OPENABLE);setType(type)};startActivityForResult(intent,1)}catch(e:Exception){Toast.makeText(this,"Picker unavailable",Toast.LENGTH_SHORT).show()}}
     private fun calculate(s:String):String{val t=s.replace("×","*").replace("÷","/");val parts=t.split(Regex("(?<=[+*/-])|(?=[+*/-])")).filter{it.isNotBlank()};if(parts.isEmpty())return "0";var v=parts[0].toDouble();var i=1;while(i+1<parts.size){val op=parts[i];val n=parts[i+1].toDouble();v=when(op){"+"->v+n;"-"->v-n;"*"->v*n;"/"->v/n;else->v};i+=2};return if(v%1==0.0)v.toLong().toString()else v.toString()}
