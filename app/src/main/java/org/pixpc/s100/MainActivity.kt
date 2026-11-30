@@ -11,8 +11,8 @@ class MainActivity : Activity() {
     private lateinit var desktop: FrameLayout
     private lateinit var pointer: TextView
     private var px=140f; private var py=100f; private var lastX=0f; private var lastY=0f; private var moved=false
-    private val apps=listOf("Files","Browser","Recycle Bin","Settings","Calculator","Notepad","Photos","About PixPC")
-    private val icons=listOf("📁","🌐","🗑","⚙️","🧮","📝","🖼️","💻")
+    private val apps=listOf("Files","Browser","Recycle Bin","Settings","Calculator","Notepad","Photos","Games","Minesweeper","Solitaire","Snake","PixPlatform","About PixPC")
+    private val icons=listOf("📁","🌐","🗑","⚙️","🧮","📝","🖼️","🎮","💣","🃏","🐍","🕹️","💻")
     override fun onCreate(savedInstanceState:Bundle?) { super.onCreate(savedInstanceState); desktop=FrameLayout(this); desktop.setBackgroundColor(0xFF2878C8.toInt()); setContentView(desktop); buildDesktop() }
     private fun buildDesktop(){
         apps.forEachIndexed { i,name ->
