@@ -2,59 +2,69 @@ package org.pixpc.s100
 
 import android.app.Activity
 import android.os.Bundle
+import android.content.Intent
+import android.graphics.Color
+import android.graphics.Canvas
+import android.graphics.Paint
 import android.view.Gravity
 import android.view.MotionEvent
+import android.view.View
+import android.webkit.WebView
+import android.webkit.WebViewClient
 import android.widget.*
-import android.graphics.Color
+import android.net.Uri
+import kotlin.math.min
 
 class MainActivity : Activity() {
     private lateinit var desktop: FrameLayout
-    private lateinit var pointer: TextView
-    private var px=140f; private var py=100f; private var lastX=0f; private var lastY=0f; private var moved=false
-    private val apps=listOf("Files","Browser","Recycle Bin","Settings","Calculator","Notepad","Photos","Games","Minesweeper","Solitaire","Snake","PixPlatform","About PixPC")
-    private val icons=listOf("📁","🌐","🗑","⚙️","🧮","📝","🖼️","🎮","💣","🃏","🐍","🕹️","💻")
-    override fun onCreate(savedInstanceState:Bundle?) { super.onCreate(savedInstanceState); desktop=FrameLayout(this); desktop.setBackgroundColor(0xFF2878C8.toInt()); setContentView(desktop); buildDesktop() }
+    private val apps=listOf("Files","Browser","Recycle Bin","Settings","Calculator","Notepad","Photos","Paint","Games","Minesweeper","Solitaire","Snake","PixPlatform","About PixPC")
+    private val icons=listOf("📁","🌐","🗑","⚙️","🧮","📝","🖼️","🎨","🎮","💣","🃏","🐍","🕹️","💻")
+    private val prefs by lazy { getSharedPreferences("pixpc", MODE_PRIVATE) }
+    override fun onCreate(savedInstanceState:Bundle?) { super.onCreate(savedInstanceState); desktop=FrameLayout(this);desktop.setBackgroundColor(0xFF2878C8.toInt());setContentView(desktop);buildDesktop() }
     private fun buildDesktop(){
-        apps.forEachIndexed { i,name ->
-            val tile=TextView(this).apply { text="${icons[i]}\n$name"; gravity=Gravity.CENTER; textSize=14f; setTextColor(Color.WHITE); setPadding(8,8,8,8); setOnClickListener{openApp(name)} }
-            desktop.addView(tile,FrameLayout.LayoutParams(100,82).apply{leftMargin=12;topMargin=12+i*84})
-        }
+        val grid=GridLayout(this).apply{columnCount=2}
+        apps.forEachIndexed { i,name -> grid.addView(TextView(this).apply{text="${icons[i]}\n$name";gravity=Gravity.CENTER;textSize=14f;setTextColor(Color.WHITE);setPadding(8,12,8,12);setOnClickListener{openApp(name)}},GridLayout.LayoutParams().apply{width=0;height=94;columnSpec=GridLayout.spec(GridLayout.UNDEFINED,1f)}) }
+        val scroll=ScrollView(this);scroll.addView(grid);desktop.addView(scroll,FrameLayout.LayoutParams(-1,-1))
         val bar=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER;setBackgroundColor(0xDDEAF5FF.toInt())}
-        bar.addView(Button(this).apply{text="◈";setOnClickListener{showStart()}})
-        listOf("📁","🌐","⚙","🧮","📝").forEach { glyph -> bar.addView(Button(this).apply{text=glyph;setOnClickListener{openApp(when(glyph){"📁"->"Files";"🌐"->"Browser";"⚙"->"Settings";"🧮"->"Calculator";else->"Notepad"})}}) }
+        bar.addView(Button(this).apply{text="Start";setOnClickListener{showStart()}})
+        listOf("📁","🌐","⚙","🧮","🎨").forEach { glyph -> bar.addView(Button(this).apply{text=glyph;setOnClickListener{openApp(when(glyph){"📁"->"Files";"🌐"->"Browser";"⚙"->"Settings";"🧮"->"Calculator";else->"Paint"})}}) }
         desktop.addView(bar,FrameLayout.LayoutParams(-1,60,Gravity.BOTTOM))
-        pointer=TextView(this).apply{text="➤";textSize=28f;setTextColor(Color.WHITE)}
-        desktop.addView(pointer,FrameLayout.LayoutParams(40,44)); updatePointer()
-        desktop.setOnTouchListener{_,e->when(e.action){
-            MotionEvent.ACTION_DOWN->{lastX=e.x;lastY=e.y;moved=false;true}
-            MotionEvent.ACTION_MOVE->{val dx=e.x-lastX;val dy=e.y-lastY;if(kotlin.math.abs(dx)+kotlin.math.abs(dy)>2)moved=true;px=(px+dx).coerceIn(0f,(desktop.width-36).toFloat());py=(py+dy).coerceIn(0f,(desktop.height-48).toFloat());lastX=e.x;lastY=e.y;updatePointer();true}
-            MotionEvent.ACTION_UP->{if(!moved)clickAt();true};else->true}}
     }
-    private fun updatePointer(){pointer.x=px;pointer.y=py}
-    private fun clickAt(){if(py>desktop.height-70)return;val i=((py-12)/84).toInt();if(i in apps.indices)openApp(apps[i])}
     private fun showStart(){
-        val panel=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(18,18,18,18);setBackgroundColor(0xFFF0F5FA.toInt())}
-        panel.addView(TextView(this).apply{text="PixPC S100";textSize=22f;setPadding(0,0,0,12)})
-        val search=EditText(this).apply{hint="Search apps"}
+        val panel=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(12,12,12,12);setBackgroundColor(0xFFF0F5FA.toInt())}
+        panel.addView(TextView(this).apply{text="PixPC S100";textSize=22f})
+        val search=EditText(this).apply{hint="Filter apps"}
         panel.addView(search)
-        apps.forEachIndexed { i,name -> panel.addView(Button(this).apply{text="${icons[i]}  $name";setOnClickListener{openApp(name)}}) }
-        val pop=PopupWindow(panel,Math.min(600,desktop.width-32),Math.min(900,desktop.height-100),true);pop.showAtLocation(desktop,Gravity.CENTER,0,0)
+        val list=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
+        apps.forEachIndexed { i,n -> list.addView(Button(this).apply{text="${icons[i]}  $n";setOnClickListener{openApp(n)}}) }
+        val sc=ScrollView(this);sc.addView(list);panel.addView(sc)
+        val pop=PopupWindow(panel,min(580,desktop.width-30),min(850,desktop.height-90),true);pop.showAtLocation(desktop,Gravity.CENTER,0,0)
     }
     private fun openApp(name:String){
-        val panel=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(18,16,18,18);setBackgroundColor(0xFFF4F7FB.toInt())}
-        panel.addView(TextView(this).apply{text=name;textSize=22f;setTextColor(0xFF18344F.toInt());setPadding(0,0,0,12)})
+        val panel=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(12,12,12,12);setBackgroundColor(0xFFF4F7FB.toInt())}
+        panel.addView(TextView(this).apply{text=name;textSize=22f;setTextColor(0xFF18344F.toInt())})
+        val popup=PopupWindow(panel,min(760,desktop.width-20),min(1100,desktop.height-80),true)
         when(name){
-            "Files"->{panel.addView(TextView(this).apply{text="Home   >   This PC";textSize=16f});listOf("📂 Documents","📂 Pictures","📂 Downloads","💾 Internal storage").forEach{panel.addView(Button(this@MainActivity).apply{text=it})}}
-            "Browser"->{panel.addView(EditText(this).apply{hint="Search or enter address"});panel.addView(TextView(this).apply{text="Pix Browser\n\nBrowser engine is not connected yet.";textSize=17f;setPadding(8,24,8,24)})}
-            "Settings"->{listOf("Display","Personalization","Sound","Mouse & touch","System information").forEach{panel.addView(Button(this@MainActivity).apply{text=it;setOnClickListener{Toast.makeText(this@MainActivity,"$it settings",Toast.LENGTH_SHORT).show()}})}}
-            "Calculator"->{val display=TextView(this).apply{text="0";textSize=30f;gravity=Gravity.RIGHT;setPadding(10,18,10,18)};panel.addView(display);var expr="";val grid=GridLayout(this).apply{columnCount=4};listOf("7","8","9","÷","4","5","6","×","1","2","3","−","C","0","=","+").forEach{key->grid.addView(Button(this@MainActivity).apply{text=key;setOnClickListener{if(key=="C"){expr="";display.text="0"}else if(key=="="){display.text="Demo calculator";expr=""}else{expr+=key;display.text=expr}}})};panel.addView(grid)}
-            "Notepad"->{panel.addView(EditText(this).apply{hint="Write something…";minLines=8;gravity=Gravity.TOP;setTextSize(17f)})}
-            "Photos"->{panel.addView(TextView(this).apply{text="🖼️\n\nPhoto viewer prototype";gravity=Gravity.CENTER;textSize=20f;setPadding(10,40,10,40)})}
-            "Recycle Bin"->{panel.addView(TextView(this).apply{text="Recycle Bin is empty.";textSize=17f;setPadding(10,24,10,24)})}
-            else->{panel.addView(TextView(this).apply{text="PixPC S100\nNative Android prototype\nVersion 0.1";textSize=18f;setPadding(10,24,10,24)})}
+            "Files"->{panel.addView(TextView(this).apply{text="Choose a folder or file from your device:";setPadding(8,10,8,10)});panel.addView(Button(this).apply{text="Open file";setOnClickListener{launchPicker("file/*")}});panel.addView(Button(this).apply{text="Browse folders";setOnClickListener{launchPicker("*/*")}});panel.addView(TextView(this).apply{text="Android protects private folders. Use the system picker to grant access.";textSize=13f})}
+            "Browser"->{val address=EditText(this).apply{hint="Website or search";setSingleLine(true)};panel.addView(address);val web=WebView(this);web.settings.javaScriptEnabled=true;web.settings.domStorageEnabled=true;web.webViewClient=WebViewClient();panel.addView(Button(this).apply{text="Go";setOnClickListener{var u=address.text.toString().trim();if(!u.contains(".")||u.contains(" "))u="https://www.google.com/search?q="+Uri.encode(u) else if(!u.startsWith("http"))u="https://"+u;web.loadUrl(u)}});panel.addView(web,LinearLayout.LayoutParams(-1,0,1f));web.loadUrl("https://www.google.com")}
+            "Settings"->{panel.addView(TextView(this).apply{text="Display, sound and interaction";setPadding(0,8,0,8)});panel.addView(Button(this).apply{text="Change wallpaper color";setOnClickListener{desktop.setBackgroundColor(0xFF2860A8.toInt())}});panel.addView(Button(this).apply{text="Bright blue wallpaper";setOnClickListener{desktop.setBackgroundColor(0xFF2878C8.toInt())}});panel.addView(Button(this).apply{text="Dark wallpaper";setOnClickListener{desktop.setBackgroundColor(0xFF20242B.toInt())}});panel.addView(Button(this).apply{text="Reset wallpaper";setOnClickListener{desktop.setBackgroundColor(0xFF2878C8.toInt())}});panel.addView(TextView(this).apply{text="PixPC S100 • Android desktop prototype";setPadding(8,16,8,8)})}
+            "Calculator"->{val display=EditText(this).apply{hint="0";textSize=26f;gravity=Gravity.END};panel.addView(display);val g=GridLayout(this).apply{columnCount=4};listOf("7","8","9","÷","4","5","6","×","1","2","3","-","C","0",".","+","=").forEach{key->g.addView(Button(this@MainActivity).apply{text=key;setOnClickListener{if(key=="C")display.setText("")else if(key=="="){try{display.setText(calculate(display.text.toString()))}catch(_:Exception){display.setText("Error")}}else display.append(key)}})};panel.addView(g)}
+            "Notepad"->{val edit=EditText(this).apply{hint="Your notes";gravity=Gravity.TOP;minLines=10;setTextSize(17f);setText(prefs.getString("note",""))};panel.addView(edit,LinearLayout.LayoutParams(-1,0,1f));panel.addView(Button(this).apply{text="Save";setOnClickListener{prefs.edit().putString("note",edit.text.toString()).apply();Toast.makeText(this@MainActivity,"Saved",Toast.LENGTH_SHORT).show()}})}
+            "Photos"->{panel.addView(Button(this).apply{text="Choose a photo";setOnClickListener{launchPicker("image/*")}});panel.addView(TextView(this).apply{text="Open pictures using Android's secure picker.";setPadding(8,20,8,20)})}
+            "Paint"->{val paintView=DrawingView(this);panel.addView(paintView,LinearLayout.LayoutParams(-1,0,1f));val tools=LinearLayout(this);listOf(Color.BLACK,Color.RED,Color.BLUE,Color.GREEN,Color.YELLOW).forEach{color->tools.addView(Button(this@MainActivity).apply{text="●";setTextColor(color);setOnClickListener{paintView.color=color}})};panel.addView(tools);panel.addView(Button(this).apply{text="Clear canvas";setOnClickListener{paintView.clear()}})}
+            "Games"->{listOf("Minesweeper","Solitaire","Snake","PixPlatform").forEach{game->panel.addView(Button(this@MainActivity).apply{text="🎮 $game";setOnClickListener{openApp(game)}})}}
+            "Minesweeper"->{val status=TextView(this).apply{text="Tap squares to reveal. Avoid hidden bombs!";setPadding(5,8,5,8)};panel.addView(status);val grid=GridLayout(this).apply{columnCount=5};val bombs=(1..25).shuffled().take(5).toSet();for(i in 1..25){grid.addView(Button(this@MainActivity).apply{text="□";setOnClickListener{if(i in bombs){text="💣";status.text="Bomb! Start a new board.";grid.isEnabled=false}else{text="•";status.text="Safe tile!"}}})};panel.addView(grid);panel.addView(Button(this).apply{text="New board";setOnClickListener{openApp(name)}})}
+            "Solitaire"->{panel.addView(TextView(this).apply{text="Simple card-order challenge: tap cards in sequence.";setPadding(8,10,8,10)});val cards=(1..13).shuffled().take(5);var next=1;cards.forEach{n->panel.addView(Button(this@MainActivity).apply{text="Card $n";setOnClickListener{if(n==next){text="✓";next++}else Toast.makeText(this@MainActivity,"Try the next number",Toast.LENGTH_SHORT).show()}})};panel.addView(Button(this).apply{text="Restart";setOnClickListener{openApp(name)}})}
+            "Snake"->{var score=0;panel.addView(TextView(this).apply{text="Snake mini challenge";setPadding(8,8,8,8)});val scoreText=TextView(this).apply{text="Score: 0"};panel.addView(scoreText);val dirs=LinearLayout(this);listOf("↑","←","↓","→").forEach{d->dirs.addView(Button(this@MainActivity).apply{text=d;setOnClickListener{score++;scoreText.text="Score: $score";if(score>=15)scoreText.text="Score: $score • restart!"}})};panel.addView(dirs);panel.addView(Button(this).apply{text="Reset";setOnClickListener{openApp(name)}})}
+            "PixPlatform"->{var jumps=0;val status=TextView(this).apply{text="Reach 10 jumps!";setPadding(8,20,8,20)};panel.addView(status);panel.addView(Button(this).apply{text="Jump ⬆";setOnClickListener{jumps++;status.text="Jump $jumps / 10"+if(jumps>=10)" • level complete!"else""}});panel.addView(Button(this).apply{text="Restart";setOnClickListener{openApp(name)}})}
+            "Recycle Bin"->{panel.addView(TextView(this).apply{text="Recycle Bin is empty. Files deleted through this prototype aren't collected here.";setPadding(8,24,8,24)})}
+            "About PixPC"->{panel.addView(TextView(this).apply{text="PixPC S100\nNative Android prototype\nVersion 0.2";textSize=18f;setPadding(10,24,10,24)})}
+            else->{panel.addView(TextView(this).apply{text="Prototype";setPadding(10,24,10,24)})}
         }
-        val popup=PopupWindow(panel,Math.min(760,desktop.width-24),Math.min(1000,desktop.height-80),true)
         panel.addView(Button(this).apply{text="Close";setOnClickListener{popup.dismiss()}})
         popup.showAtLocation(desktop,Gravity.CENTER,0,0)
     }
+    private fun launchPicker(type:String){try{val intent=Intent(Intent.ACTION_OPEN_DOCUMENT).apply{addCategory(Intent.CATEGORY_OPENABLE);setType(type)};startActivityForResult(intent,1)}catch(e:Exception){Toast.makeText(this,"Picker unavailable",Toast.LENGTH_SHORT).show()}}
+    private fun calculate(s:String):String{val t=s.replace("×","*").replace("÷","/");val parts=t.split(Regex("(?<=[+*/-])|(?=[+*/-])")).filter{it.isNotBlank()};if(parts.isEmpty())return "0";var v=parts[0].toDouble();var i=1;while(i+1<parts.size){val op=parts[i];val n=parts[i+1].toDouble();v=when(op){"+"->v+n;"-"->v-n;"*"->v*n;"/"->v/n;else->v};i+=2};return if(v%1==0.0)v.toLong().toString()else v.toString()}
+    private class DrawingView(ctx:android.content.Context):View(ctx){val paths=mutableListOf<Pair<FloatArray,Int>>();var color=Color.BLACK;var points=mutableListOf<Float>();private val p=Paint().apply{strokeWidth=8f;strokeCap=Paint.Cap.ROUND;style=Paint.Style.STROKE};override fun onDraw(c:Canvas){c.drawColor(Color.WHITE);paths.forEach{(arr,col)->p.color=col;for(i in 2 until arr.size step 2)c.drawLine(arr[i-2],arr[i-1],arr[i],arr[i+1],p)};p.color=color;for(i in 2 until points.size step 2)c.drawLine(points[i-2],points[i-1],points[i],points[i+1],p)};override fun onTouchEvent(e:MotionEvent):Boolean{when(e.action){MotionEvent.ACTION_DOWN->{points= mutableListOf(e.x,e.y);invalidate();return true};MotionEvent.ACTION_MOVE->{points.add(e.x);points.add(e.y);invalidate()};MotionEvent.ACTION_UP->{paths.add(points.toFloatArray() to color);points= mutableListOf();invalidate()}};return true};fun clear(){paths.clear();points.clear();invalidate()}}
 }
