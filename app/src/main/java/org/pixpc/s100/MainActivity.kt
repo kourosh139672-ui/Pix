@@ -1,6 +1,14 @@
 package org.pixpc.s100
 
 import android.app.Activity
+import android.content.Context
+import android.content.pm.PackageManager
+import android.Manifest
+import android.os.Build
+import android.provider.OpenableColumns
+import android.provider.DocumentsContract
+import android.view.WindowManager
+import android.view.inputmethod.InputMethodManager
 import android.media.AudioManager
 import android.os.Bundle
 import android.content.Intent
@@ -30,8 +38,8 @@ class MainActivity : Activity() {
     private val openWindows=mutableMapOf<String,PopupWindow>()
     private val minimizedApps=linkedSetOf<String>()
     private var taskbarButtons:LinearLayout?=null
-    private val apps=listOf("Files","Internet Explorer","Recycle Bin","Settings","Calculator","Notepad","Photos","Paint","Camera","Antivirus","Permissions","Games","Minesweeper","Solitaire","Snake","PixPlatform","PC Systems","About PixPC")
-    private val icons=listOf("📁","🌐","🗑","⚙️","🧮","📝","🖼️","🎨","📷","🛡️","🔐","🎮","💣","🃏","🐍","🕹️","🖥️","💻")
+    private val apps=listOf("Files","Internet Explorer","Recycle Bin","Settings","Calculator","Notepad","Photos","Paint","Camera","Music","Video","PDF Viewer","Downloads","Antivirus","Permissions","Games","Minesweeper","Solitaire","Snake","PixPlatform","PC Systems","About PixPC")
+    private val icons=listOf("📁","🌐","🗑","⚙️","🧮","📝","🖼️","🎨","📷","🎵","🎬","📄","⬇️","🛡️","🔐","🎮","💣","🃏","🐍","🕹️","🖥️","💻")
     private val prefs by lazy { getSharedPreferences("pixpc", MODE_PRIVATE) }
     override fun onCreate(savedInstanceState:Bundle?) { super.onCreate(savedInstanceState); requestedOrientation=android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE; window.setFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN,WindowManager.LayoutParams.FLAG_FULLSCREEN); window.decorView.systemUiVisibility=View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY; window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE); desktop=FrameLayout(this);desktop.setBackgroundColor(0xFF2878C8.toInt());setContentView(desktop); if(prefs.getBoolean("setup_done",false)) buildDesktop() else showSetup(0) }
     private fun inputField():EditText { val field=EditText(this); field.isCursorVisible=true; field.setOnClickListener{field.requestFocus(); val imm=getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager; imm.showSoftInput(field,InputMethodManager.SHOW_IMPLICIT)}; return field }\n    private fun showSetup(step:Int){
@@ -163,7 +171,37 @@ class MainActivity : Activity() {
         panel.addView(titlebar)
         popup=PopupWindow(panel,min(760,desktop.width-20),min(1100,desktop.height-80),true)
         when(name){
-            "Files"->{panel.addView(TextView(this).apply{text="Choose a folder or file from your device:";setPadding(8,10,8,10)});panel.addView(Button(this).apply{text="Open file";setOnClickListener{launchPicker("file/*")}});panel.addView(Button(this).apply{text="Browse folders";setOnClickListener{launchPicker("*/*")}});panel.addView(TextView(this).apply{text="Android protects private folders. Use the system picker to grant access.";textSize=13f})}
+            "Files"->{
+                val status=TextView(this).apply{text="Select a folder to browse its files.";setPadding(8,8,8,8)}
+                val listing=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
+                val scroll=ScrollView(this);scroll.addView(listing)
+                fun showFolder(uri:Uri){
+                    listing.removeAllViews()
+                    status.text="Folder selected"
+                    try{
+                        val treeId=DocumentsContract.getTreeDocumentId(uri)
+                        val children=DocumentsContract.buildChildDocumentsUriUsingTree(uri,treeId)
+                        contentResolver.query(children,arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID,DocumentsContract.Document.COLUMN_DISPLAY_NAME,DocumentsContract.Document.COLUMN_MIME_TYPE),null,null,DocumentsContract.Document.COLUMN_DISPLAY_NAME)?.use{cur->
+                            while(cur.moveToNext()){
+                                val id=cur.getString(0);val label=cur.getString(1)?: "Unnamed";val mime=cur.getString(2)?: "*/*"
+                                val itemUri=DocumentsContract.buildDocumentUriUsingTree(uri,id)
+                                listing.addView(Button(this).apply{text=(if(mime=="vnd.android.document/directory")"📁 " else "📄 ")+label;setOnClickListener{
+                                    if(mime=="vnd.android.document/directory")showFolder(itemUri)
+                                    else try{startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(itemUri,mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))}catch(_:Exception){Toast.makeText(this@MainActivity,"No app can open this file",Toast.LENGTH_SHORT).show()}
+                                }})
+                            }
+                        }
+                    }catch(ex:Exception){status.text="Could not read folder: "+ex.message}
+                }
+                panel.addView(status)
+                panel.addView(Button(this).apply{text="Choose folder";setOnClickListener{try{startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE),813)}catch(_:Exception){status.text="Folder picker unavailable"}}})
+                panel.addView(Button(this).apply{text="Create text file";setOnClickListener{try{startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).setType("text/plain").putExtra(Intent.EXTRA_TITLE,"New note.txt"),814)}catch(_:Exception){status.text="Cannot create file"}}})
+                panel.addView(Button(this).apply{text="Open one file";setOnClickListener{launchPicker("*/*")}})
+                val saved=prefs.getString("picked_tree","")
+                if(!saved.isNullOrEmpty())try{showFolder(Uri.parse(saved))}catch(_:Exception){}
+                panel.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
+                panel.addView(TextView(this).apply{text="Only shared folders are visible. Android keeps private app folders protected.";textSize=12f})
+            }
             "Browser","Internet Explorer"->{
                 val address=EditText(this).apply{hint="Website or search";setSingleLine(true);inputType=android.text.InputType.TYPE_TEXT_VARIATION_URI}
                 val controls=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
@@ -219,6 +257,10 @@ class MainActivity : Activity() {
             "Settings"->{panel.addView(TextView(this).apply{text="Display, sound and interaction";setPadding(0,8,0,8)});panel.addView(Button(this).apply{text="Change wallpaper color";setOnClickListener{desktop.setBackgroundColor(0xFF2860A8.toInt())}});panel.addView(Button(this).apply{text="Bright blue wallpaper";setOnClickListener{desktop.setBackgroundColor(0xFF2878C8.toInt())}});panel.addView(Button(this).apply{text="Dark wallpaper";setOnClickListener{desktop.setBackgroundColor(0xFF20242B.toInt())}});panel.addView(Button(this).apply{text="Reset wallpaper";setOnClickListener{desktop.setBackgroundColor(0xFF2878C8.toInt())}});panel.addView(TextView(this).apply{text="PixPC S100 • Android desktop prototype";setPadding(8,16,8,8)})}
             "Calculator"->{val display=EditText(this).apply{hint="0";textSize=26f;gravity=Gravity.END};panel.addView(display);val g=GridLayout(this).apply{columnCount=4};listOf("7","8","9","÷","4","5","6","×","1","2","3","-","C","0",".","+","=").forEach{key->g.addView(Button(this@MainActivity).apply{text=key;setOnClickListener{if(key=="C")display.setText("")else if(key=="="){try{display.setText(calculate(display.text.toString()))}catch(_:Exception){display.setText("Error")}}else display.append(key)}})};panel.addView(g)}
             "Notepad"->{val edit=EditText(this).apply{hint="Your notes";gravity=Gravity.TOP;minLines=10;setTextSize(17f);setText(prefs.getString("note",""))};panel.addView(edit,LinearLayout.LayoutParams(-1,0,1f));panel.addView(Button(this).apply{text="Save";setOnClickListener{prefs.edit().putString("note",edit.text.toString()).apply();Toast.makeText(this@MainActivity,"Saved",Toast.LENGTH_SHORT).show()}})}
+            "Music"->{panel.addView(TextView(this).apply{text="Select an audio file. Playback is handed to an installed audio player.";setPadding(8,12,8,12)});panel.addView(Button(this).apply{text="Choose audio";setOnClickListener{launchPicker("audio/*",815)}})}
+            "Video"->{panel.addView(TextView(this).apply{text="Select a video to open it in an installed video player.";setPadding(8,12,8,12)});panel.addView(Button(this).apply{text="Choose video";setOnClickListener{launchPicker("video/*",816)}})}
+            "PDF Viewer"->{panel.addView(TextView(this).apply{text="Choose a PDF. Android will open it with an installed PDF reader.";setPadding(8,12,8,12)});panel.addView(Button(this).apply{text="Open PDF";setOnClickListener{launchPicker("application/pdf",817)}})}
+            "Downloads"->{panel.addView(TextView(this).apply{text="Downloads are managed by Android Download Manager.";setPadding(8,12,8,12)});panel.addView(Button(this).apply{text="Open downloads";setOnClickListener{try{startActivity(Intent(DownloadManager.ACTION_VIEW_DOWNLOADS))}catch(_:Exception){Toast.makeText(this@MainActivity,"Downloads app unavailable",Toast.LENGTH_SHORT).show()}}})}
             "Camera"->{panel.addView(Button(this).apply{text="Open camera";setOnClickListener{try{startActivity(Intent("android.media.action.IMAGE_CAPTURE"))}catch(e:Exception){Toast.makeText(this@MainActivity,"Camera unavailable",Toast.LENGTH_SHORT).show()}}});panel.addView(TextView(this).apply{text="Uses the device camera app.";setPadding(8,12,8,12)})}\n            "Permissions"->{showPermissionManager(panel)}\n            "Antivirus"->{panel.addView(TextView(this).apply{text="PixPC Security • basic file checks";textSize=18f;setPadding(8,8,8,12)});panel.addView(Button(this).apply{text="Scan a file";setOnClickListener{launchPicker("*/*",812)}});panel.addView(TextView(this).apply{text="This prototype can review selected file names and types, but is not a malware scanner and cannot certify files safe.";setPadding(8,12,8,12)})}\n            "Photos"->{panel.addView(Button(this).apply{text="Choose a photo";setOnClickListener{launchPicker("image/*")}});panel.addView(TextView(this).apply{text="Open pictures using Android's secure picker.";setPadding(8,20,8,20)})}
             "Paint"->{val paintView=DrawingView(this);panel.addView(paintView,LinearLayout.LayoutParams(-1,0,1f));val tools=LinearLayout(this);listOf(Color.BLACK,Color.RED,Color.BLUE,Color.GREEN,Color.YELLOW).forEach{color->tools.addView(Button(this@MainActivity).apply{text="●";setTextColor(color);setOnClickListener{paintView.color=color}})};panel.addView(tools);panel.addView(Button(this).apply{text="Clear canvas";setOnClickListener{paintView.clear()}})}
             "PC Systems"->{
@@ -274,7 +316,18 @@ class MainActivity : Activity() {
     }
     override fun onActivityResult(requestCode:Int,resultCode:Int,data:Intent?){
         super.onActivityResult(requestCode,resultCode,data)
-        if(requestCode==812 && resultCode==RESULT_OK){\n            val uri=data?.data ?: return; inspectFile(uri); return\n        }\n        if(requestCode==WindowsRuntimeManager.REQUEST_WINDOWS_APP && resultCode==RESULT_OK){
+        if(requestCode==812 && resultCode==RESULT_OK){val uri=data?.data ?: return; inspectFile(uri); return}
+        if(resultCode==RESULT_OK && data?.data!=null){
+            val uri=data.data!!
+            when(requestCode){
+                813->{try{contentResolver.takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)}catch(_:Exception){};prefs.edit().putString("picked_tree",uri.toString()).apply();openApp("Files")}
+                814->{try{contentResolver.openOutputStream(uri)?.use{it.write("Created by PixPC S100".toByteArray())};Toast.makeText(this,"File created",Toast.LENGTH_SHORT).show()}catch(ex:Exception){Toast.makeText(this,"Create failed: "+ex.message,Toast.LENGTH_LONG).show()}}
+                815->{try{startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri,"audio/*").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))}catch(_:Exception){Toast.makeText(this,"No audio player available",Toast.LENGTH_SHORT).show()}}
+                816->{try{startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri,"video/*").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))}catch(_:Exception){Toast.makeText(this,"No video player available",Toast.LENGTH_SHORT).show()}}
+                817->{try{startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri,"application/pdf").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))}catch(_:Exception){Toast.makeText(this,"No PDF reader available",Toast.LENGTH_SHORT).show()}}
+            }
+        }
+        if(requestCode==WindowsRuntimeManager.REQUEST_WINDOWS_APP && resultCode==RESULT_OK){
             val uri=data?.data ?: return
             try {
                 contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
