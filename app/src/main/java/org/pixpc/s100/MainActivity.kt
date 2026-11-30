@@ -31,7 +31,7 @@ class MainActivity : Activity() {
         val outer=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;gravity=Gravity.CENTER;setPadding(24,28,24,28)}
         val card=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(22,22,22,22);setBackgroundColor(0xFFF6F8FC.toInt())}
         card.addView(TextView(this).apply{text="PIXPC S100";textSize=13f;setTextColor(0xFF54708D.toInt())})
-        card.addView(TextView(this).apply{text="Setup • ${step+1} / 6";textSize=15f;setTextColor(0xFF54708D.toInt());setPadding(0,8,0,14)})
+        card.addView(TextView(this).apply{text="Setup • ${step+1} / 7";textSize=15f;setTextColor(0xFF54708D.toInt());setPadding(0,8,0,14)})
         val title=TextView(this).apply{textSize=25f;setTextColor(0xFF173B5C.toInt());setPadding(0,0,0,12)}
         card.addView(title)
         val body=TextView(this).apply{textSize=16f;setTextColor(0xFF294861.toInt());setPadding(0,4,0,16)}
@@ -49,7 +49,7 @@ class MainActivity : Activity() {
         }
     }
     private fun savePasswordHash(password:String){if(password.isBlank())return;val digest=MessageDigest.getInstance("SHA-256").digest(password.toByteArray());prefs.edit().putString("password_hash",digest.joinToString(""){"%02x".format(it)}).apply()}
-    private fun finishSetup(){prefs.edit().putBoolean("setup_done",true).apply();buildDesktop()}
+    private fun finishSetup(){showSetup(6)}
     private fun buildDesktop(){
         val grid=GridLayout(this).apply{columnCount=2}
         apps.forEachIndexed { i,name -> grid.addView(TextView(this).apply{text="${icons[i]}\n$name";gravity=Gravity.CENTER;textSize=14f;setTextColor(Color.WHITE);setPadding(8,12,8,12);setOnClickListener{openApp(name)}},GridLayout.LayoutParams().apply{width=0;height=94;columnSpec=GridLayout.spec(GridLayout.UNDEFINED,1f)}) }
