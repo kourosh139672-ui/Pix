@@ -12,6 +12,10 @@ import android.view.View
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.*
+import android.os.Handler
+import android.os.Looper
+import android.text.InputType
+import java.security.MessageDigest
 import android.net.Uri
 import kotlin.math.min
 
@@ -20,7 +24,32 @@ class MainActivity : Activity() {
     private val apps=listOf("Files","Browser","Recycle Bin","Settings","Calculator","Notepad","Photos","Paint","Games","Minesweeper","Solitaire","Snake","PixPlatform","PC Systems","About PixPC")
     private val icons=listOf("📁","🌐","🗑","⚙️","🧮","📝","🖼️","🎨","🎮","💣","🃏","🐍","🕹️","🖥️","💻")
     private val prefs by lazy { getSharedPreferences("pixpc", MODE_PRIVATE) }
-    override fun onCreate(savedInstanceState:Bundle?) { super.onCreate(savedInstanceState); desktop=FrameLayout(this);desktop.setBackgroundColor(0xFF2878C8.toInt());setContentView(desktop);buildDesktop() }
+    override fun onCreate(savedInstanceState:Bundle?) { super.onCreate(savedInstanceState); desktop=FrameLayout(this);desktop.setBackgroundColor(0xFF2878C8.toInt());setContentView(desktop); if(prefs.getBoolean("setup_done",false)) buildDesktop() else showSetup(0) }
+    private fun showSetup(step:Int){
+        desktop.removeAllViews()
+        desktop.setBackgroundColor(0xFF123B70.toInt())
+        val outer=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;gravity=Gravity.CENTER;setPadding(24,28,24,28)}
+        val card=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(22,22,22,22);setBackgroundColor(0xFFF6F8FC.toInt())}
+        card.addView(TextView(this).apply{text="PIXPC S100";textSize=13f;setTextColor(0xFF54708D.toInt())})
+        card.addView(TextView(this).apply{text="Setup • ${step+1} / 6";textSize=15f;setTextColor(0xFF54708D.toInt());setPadding(0,8,0,14)})
+        val title=TextView(this).apply{textSize=25f;setTextColor(0xFF173B5C.toInt());setPadding(0,0,0,12)}
+        card.addView(title)
+        val body=TextView(this).apply{textSize=16f;setTextColor(0xFF294861.toInt());setPadding(0,4,0,16)}
+        card.addView(body)
+        val scroll=ScrollView(this);scroll.addView(card);outer.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
+        desktop.addView(outer,FrameLayout.LayoutParams(-1,-1))
+        when(step){
+            0->{title.text="سلام!";body.text="به PixPC S100 خوش آمدید.\n\nبرای شروع، سیستم را راه‌اندازی می‌کنیم.";card.addView(Button(this).apply{text="شروع";setOnClickListener{showSetup(1)}})}
+            1->{title.text="دانلود و نصب سیستم";body.text="PixPC در حال آماده‌سازی و نصب است…";val progress=ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal).apply{max=30;progress=0};card.addView(progress);val counter=TextView(this).apply{text="30 ثانیه";textSize=18f;gravity=Gravity.CENTER};card.addView(counter);val handler=Handler(Looper.getMainLooper());var elapsed=0;val tick=object:Runnable{override fun run(){elapsed++;progress.progress=elapsed;counter.text="${30-elapsed} ثانیه";if(elapsed<30)handler.postDelayed(this,1000)else card.addView(Button(this@MainActivity).apply{text="ادامه";setOnClickListener{showSetup(2)}})}};handler.postDelayed(tick,1000)}
+            2->{title.text="شرایط و قوانین";body.text="• PixPC یک نمونه اولیه است و ممکن است همه قابلیت‌ها کار نکنند.\n\n• نصب این برنامه به معنی نصب یا به‌روزرسانی واقعی سیستم‌عامل دستگاه نیست.\n\n• فایل‌ها و برنامه‌هایی که باز می‌کنید باید از منابع قابل اعتماد باشند.\n\n• استفاده از این نمونه به مسئولیت شماست.\n\nبا انتخاب تأیید، موافقت خود را با این شرایط اعلام می‌کنید.";card.addView(Button(this).apply{text="موافقم و ادامه می‌دهم";setOnClickListener{prefs.edit().putBoolean("terms_ok",true).apply();showSetup(3)}});card.addView(Button(this).apply{text="قبول ندارم";setOnClickListener{showSetup(0)}})}
+            3->{title.text="زبان خود را انتخاب کنید";body.text="زبان محیط PixPC را انتخاب کنید.";val lang=RadioGroup(this);val fa=RadioButton(this).apply{text="فارسی";id=1};val en=RadioButton(this).apply{text="English";id=2};lang.addView(fa);lang.addView(en);lang.check(1);card.addView(lang);card.addView(Button(this).apply{text="ادامه";setOnClickListener{prefs.edit().putString("language",if(lang.checkedRadioButtonId==2)"en" else "fa").apply();showSetup(4)}})}
+            4->{title.text="ساخت حساب";body.text="نام خود را وارد کنید.";val name=EditText(this).apply{hint="نام";setSingleLine(true)};card.addView(name);card.addView(Button(this).apply{text="ادامه";setOnClickListener{if(name.text.toString().trim().isEmpty()){name.error="نام را وارد کنید"}else{prefs.edit().putString("user_name",name.text.toString().trim()).apply();showSetup(5)}}})}
+            5->{title.text="رمز عبور (اختیاری)";body.text="می‌توانید برای حساب خود رمز تعیین کنید یا این مرحله را رد کنید.";val password=EditText(this).apply{hint="رمز عبور اختیاری";inputType=InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD};card.addView(password);card.addView(Button(this).apply{text="ذخیره رمز و ادامه";setOnClickListener{savePasswordHash(password.text.toString());finishSetup()}});card.addView(Button(this).apply{text="بدون رمز ادامه بده";setOnClickListener{finishSetup()}})}
+            6->{title.text="انجام شد!";body.text="PixPC آماده است.";card.addView(Button(this).apply{text="ورود به دسکتاپ";setOnClickListener{prefs.edit().putBoolean("setup_done",true).apply();buildDesktop()}})}
+        }
+    }
+    private fun savePasswordHash(password:String){if(password.isBlank())return;val digest=MessageDigest.getInstance("SHA-256").digest(password.toByteArray());prefs.edit().putString("password_hash",digest.joinToString(""){"%02x".format(it)}).apply()}
+    private fun finishSetup(){prefs.edit().putBoolean("setup_done",true).apply();buildDesktop()}
     private fun buildDesktop(){
         val grid=GridLayout(this).apply{columnCount=2}
         apps.forEachIndexed { i,name -> grid.addView(TextView(this).apply{text="${icons[i]}\n$name";gravity=Gravity.CENTER;textSize=14f;setTextColor(Color.WHITE);setPadding(8,12,8,12);setOnClickListener{openApp(name)}},GridLayout.LayoutParams().apply{width=0;height=94;columnSpec=GridLayout.spec(GridLayout.UNDEFINED,1f)}) }
