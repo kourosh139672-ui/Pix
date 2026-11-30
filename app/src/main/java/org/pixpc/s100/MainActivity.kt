@@ -180,7 +180,11 @@ class MainActivity : Activity() {
                 val status=TextView(this).apply{text="Select a folder to browse its files.";setPadding(8,8,8,8)}
                 val listing=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
                 val scroll=ScrollView(this);scroll.addView(listing)
+                var activeTree:Uri?=null
+                var activeFolder:Uri?=null
                 fun showFolder(treeUri:Uri,folderUri:Uri){
+                    activeTree=treeUri
+                    activeFolder=folderUri
                     listing.removeAllViews()
                     status.text="Folder selected"
                     try{
@@ -200,10 +204,11 @@ class MainActivity : Activity() {
                 }
                 panel.addView(status)
                 panel.addView(Button(this).apply{text="Choose folder";setOnClickListener{try{startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE),813)}catch(_:Exception){status.text="Folder picker unavailable"}}})
+                panel.addView(Button(this).apply{text="Create folder";setOnClickListener{try{val tree=activeTree;val folder=activeFolder;if(tree!=null&&folder!=null){val id=DocumentsContract.getDocumentId(folder);val parent=DocumentsContract.buildDocumentUriUsingTree(tree,id);DocumentsContract.createDocument(contentResolver,parent,DocumentsContract.Document.MIME_TYPE_DIR,"New Folder");showFolder(tree,folder)}else status.text="Choose a folder first"}catch(ex:Exception){status.text="Folder creation failed: "+ex.message}}})
                 panel.addView(Button(this).apply{text="Create text file";setOnClickListener{try{startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).setType("text/plain").putExtra(Intent.EXTRA_TITLE,"New note.txt"),814)}catch(_:Exception){status.text="Cannot create file"}}})
                 panel.addView(Button(this).apply{text="Open one file";setOnClickListener{launchPicker("*/*")}})
                 val saved=prefs.getString("picked_tree","")
-                if(!saved.isNullOrEmpty())try{showFolder(Uri.parse(saved),Uri.parse(saved))}catch(_:Exception){}
+                if(!saved.isNullOrEmpty())try{val tree=Uri.parse(saved);val root=DocumentsContract.buildDocumentUriUsingTree(tree,DocumentsContract.getTreeDocumentId(tree));showFolder(tree,root)}catch(_:Exception){}
                 panel.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
                 panel.addView(TextView(this).apply{text="Only shared folders are visible. Android keeps private app folders protected.";textSize=12f})
             }
@@ -340,7 +345,7 @@ class MainActivity : Activity() {
                     val row=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
                     row.addView(TextView(this).apply{text=display;setPadding(6,8,6,8)},LinearLayout.LayoutParams(0,-2,1f))
                     row.addView(Button(this).apply{text="Restore";setOnClickListener{pendingRestoreName=stored;try{startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).setType("*/*").putExtra(Intent.EXTRA_TITLE,display),820)}catch(_:Exception){Toast.makeText(this@MainActivity,"Cannot restore file",Toast.LENGTH_SHORT).show()}}})
-                    row.addView(Button(this).apply{text="Delete";setOnClickListener{File(filesDir,"pixpc_trash/$stored").delete();items.remove(entry);prefs.edit().putStringSet("trash_items",items).apply();openApp("Recycle Bin")}})
+                    row.addView(Button(this).apply{text="Delete";setOnClickListener{File(filesDir,"pixpc_trash/$stored").delete();items.remove(entry);prefs.edit().putStringSet("trash_items",items).apply();openWindows["Recycle Bin"]?.dismiss();openWindows.remove("Recycle Bin");openApp("Recycle Bin")}})
                     panel.addView(row)
                 }
                 panel.addView(TextView(this).apply{text="Files are copied into PixPC's private storage before the original is removed. If Android refuses deletion, the original may remain.";textSize=12f;setPadding(8,12,8,8)})
@@ -391,7 +396,7 @@ class MainActivity : Activity() {
         if(resultCode==RESULT_OK && data?.data!=null){
             val uri=data.data!!
             when(requestCode){
-                813->{try{contentResolver.takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)}catch(_:Exception){};prefs.edit().putString("picked_tree",uri.toString()).apply();openApp("Files")}
+                813->{try{contentResolver.takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)}catch(_:Exception){};prefs.edit().putString("picked_tree",uri.toString()).apply();openWindows["Files"]?.dismiss();openWindows.remove("Files");openApp("Files")}
                 814->{try{contentResolver.openOutputStream(uri)?.use{it.write("Created by PixPC S100".toByteArray())};Toast.makeText(this,"File created",Toast.LENGTH_SHORT).show()}catch(ex:Exception){Toast.makeText(this,"Create failed: "+ex.message,Toast.LENGTH_LONG).show()}}
                 815->{try{startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri,"audio/*").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))}catch(_:Exception){Toast.makeText(this,"No audio player available",Toast.LENGTH_SHORT).show()}}
                 816->{try{startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri,"video/*").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))}catch(_:Exception){Toast.makeText(this,"No video player available",Toast.LENGTH_SHORT).show()}}
@@ -415,7 +420,8 @@ class MainActivity : Activity() {
                     if(stored!=null){
                         try{
                             val source=File(filesDir,"pixpc_trash/$stored")
-                            contentResolver.openOutputStream(uri)?.use{out->source.inputStream().use{input->input.copyTo(out)}}
+                            val output=contentResolver.openOutputStream(uri) ?: throw IllegalStateException("Destination is unavailable")
+                            output.use{out->source.inputStream().use{input->input.copyTo(out)}}
                             source.delete()
                             val items=prefs.getStringSet("trash_items",emptySet())!!.toMutableSet();items.removeAll{it.startsWith("$stored|")};prefs.edit().putStringSet("trash_items",items).apply()
                             Toast.makeText(this,"File restored",Toast.LENGTH_SHORT).show()
