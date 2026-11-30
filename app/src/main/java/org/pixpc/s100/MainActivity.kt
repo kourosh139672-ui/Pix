@@ -431,6 +431,7 @@ class MainActivity : Activity() {
         if(resultCode==RESULT_OK && data?.data!=null){
             val uri=data.data!!
             when(requestCode){
+                1->{try{val mime=contentResolver.getType(uri)?: "*/*";startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri,mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))}catch(_:Exception){Toast.makeText(this,"No app can open this file",Toast.LENGTH_SHORT).show()}}
                 813->{try{contentResolver.takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)}catch(_:Exception){};prefs.edit().putString("picked_tree",uri.toString()).apply();openWindows["Files"]?.dismiss();openWindows.remove("Files");openApp("Files")}
                 814->{try{contentResolver.openOutputStream(uri)?.use{it.write("Created by PixPC S100".toByteArray())};Toast.makeText(this,"File created",Toast.LENGTH_SHORT).show()}catch(ex:Exception){Toast.makeText(this,"Create failed: "+ex.message,Toast.LENGTH_LONG).show()}}
                 815->{try{startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri,"audio/*").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))}catch(_:Exception){Toast.makeText(this,"No audio player available",Toast.LENGTH_SHORT).show()}}
