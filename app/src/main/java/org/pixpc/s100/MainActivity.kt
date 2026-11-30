@@ -27,6 +27,9 @@ import android.os.Environment
 
 class MainActivity : Activity() {
     private lateinit var desktop: FrameLayout
+    private val openWindows=mutableMapOf<String,PopupWindow>()
+    private val minimizedApps=linkedSetOf<String>()
+    private var taskbarButtons:LinearLayout?=null
     private val apps=listOf("Files","Internet Explorer","Recycle Bin","Settings","Calculator","Notepad","Photos","Paint","Camera","Antivirus","Permissions","Games","Minesweeper","Solitaire","Snake","PixPlatform","PC Systems","About PixPC")
     private val icons=listOf("📁","🌐","🗑","⚙️","🧮","📝","🖼️","🎨","📷","🛡️","🔐","🎮","💣","🃏","🐍","🕹️","🖥️","💻")
     private val prefs by lazy { getSharedPreferences("pixpc", MODE_PRIVATE) }
@@ -77,6 +80,10 @@ class MainActivity : Activity() {
         val bar=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER;setBackgroundColor(0xE8F0F6FF.toInt());setPadding(5,4,5,4)}
         bar.addView(Button(this).apply{text="⊞";textSize=22f;setOnClickListener{showStart()}})
         listOf("📁","🌐","⚙️","🧮","🎨").forEach { glyph -> bar.addView(TextView(this).apply{text=glyph;textSize=19f;gravity=Gravity.CENTER;setPadding(9,8,9,8);setOnClickListener{openApp(when(glyph){"📁"->"Files";"🌐"->"Internet Explorer";"⚙️"->"Settings";"🧮"->"Calculator";else->"Paint"})}}) }
+        val running=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
+        taskbarButtons=running
+        bar.addView(running)
+        refreshTaskbar()
         val spacer=View(this);bar.addView(spacer,LinearLayout.LayoutParams(0,1,1f))
         val tray=TextView(this).apply{text="🔊";textSize=16f;gravity=Gravity.CENTER;setPadding(6,5,6,5);setOnClickListener{showVolumePanel()}}
         bar.addView(tray)
@@ -108,15 +115,53 @@ class MainActivity : Activity() {
         search.addTextChangedListener(object:android.text.TextWatcher{override fun beforeTextChanged(s:CharSequence?,start:Int,count:Int,after:Int){};override fun onTextChanged(s:CharSequence?,start:Int,before:Int,count:Int){list.removeAllViews();apps.filter{it.contains(s.toString(),true)}.forEach{n->val i=apps.indexOf(n);list.addView(Button(this@MainActivity).apply{text="${icons[i]}  ${n}";setOnClickListener{openApp(n)}})}};override fun afterTextChanged(s:android.text.Editable?){}})
         val pop=PopupWindow(panel,min(580,desktop.width-30),min(850,desktop.height-90),true);pop.showAtLocation(desktop,Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL,0,70)
     }
+    private fun refreshTaskbar(){
+        val host=taskbarButtons ?: return
+        host.removeAllViews()
+        (openWindows.keys+minimizedApps).distinct().forEach{appName->
+            host.addView(TextView(this).apply{
+                text=appName
+                textSize=11f
+                gravity=Gravity.CENTER
+                setTextColor(0xFF18344F.toInt())
+                setPadding(9,8,9,8)
+                setBackgroundColor(if(appName in minimizedApps)0xFFD5E0EC.toInt() else 0xFFEAF1F8.toInt())
+                setOnClickListener{
+                    val current=openWindows[appName]
+                    if(current!=null && current.isShowing){
+                        current.dismiss()
+                        openWindows.remove(appName)
+                        minimizedApps.add(appName)
+                        refreshTaskbar()
+                    }else openApp(appName)
+                }
+            })
+        }
+    }
     private fun openApp(name:String){
+        val existing=openWindows[name]
+        if(existing!=null && existing.isShowing)return
+        minimizedApps.remove(name)
         val panel=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(12,12,12,12);setBackgroundColor(0xFFF4F7FB.toInt())}
+        lateinit var popup:PopupWindow
         val titlebar=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL;setBackgroundColor(0xFFDCE8F5.toInt())}
         val titleText=TextView(this).apply{text=name;textSize=18f;setTextColor(0xFF18344F.toInt());setPadding(12,10,8,10)}
         titlebar.addView(titleText,LinearLayout.LayoutParams(0,-2,1f))
-        titlebar.addView(Button(this).apply{text="−";setOnClickListener{popup.dismiss()}})
-        titlebar.addView(Button(this).apply{text="×";setOnClickListener{popup.dismiss()}})
+        titlebar.addView(Button(this).apply{text="−";contentDescription="Minimize";setOnClickListener{
+            popup.dismiss();openWindows.remove(name);minimizedApps.add(name);refreshTaskbar()
+        }})
+        var maximized=false
+        titlebar.addView(Button(this).apply{text="□";contentDescription="Maximize";setOnClickListener{
+            maximized=!maximized
+            if(maximized)popup.update(0,0,desktop.width,desktop.height-64)
+            else popup.update(min(760,desktop.width-20),min(1100,desktop.height-80))
+            text=if(maximized)"❐" else "□"
+        }})
+        titlebar.addView(Button(this).apply{text="×";contentDescription="Close";setOnClickListener{
+            popup.dismiss();openWindows.remove(name);minimizedApps.remove(name);refreshTaskbar()
+        }})
         panel.addView(titlebar)
-        val popup=PopupWindow(panel,min(760,desktop.width-20),min(1100,desktop.height-80),true)
+        popup=PopupWindow(panel,min(760,desktop.width-20),min(1100,desktop.height-80),true)
         when(name){
             "Files"->{panel.addView(TextView(this).apply{text="Choose a folder or file from your device:";setPadding(8,10,8,10)});panel.addView(Button(this).apply{text="Open file";setOnClickListener{launchPicker("file/*")}});panel.addView(Button(this).apply{text="Browse folders";setOnClickListener{launchPicker("*/*")}});panel.addView(TextView(this).apply{text="Android protects private folders. Use the system picker to grant access.";textSize=13f})}
             "Browser","Internet Explorer"->{
@@ -195,7 +240,12 @@ class MainActivity : Activity() {
             MotionEvent.ACTION_DOWN->{startX=e.rawX-panel.translationX;startY=e.rawY-panel.translationY;true}
             MotionEvent.ACTION_MOVE->{panel.translationX=e.rawX-startX;panel.translationY=e.rawY-startY;true}
             else->false}}
+        popup.setOnDismissListener{
+            if(openWindows[name]===popup){openWindows.remove(name);refreshTaskbar()}
+        }
         popup.showAtLocation(desktop,Gravity.CENTER,0,0)
+        openWindows[name]=popup
+        refreshTaskbar()
     }
     private fun showPermissionManager(panel:LinearLayout){
         panel.addView(TextView(this).apply{text="PixPC permissions • Android permission prompts";setPadding(8,8,8,8);textSize=16f})
