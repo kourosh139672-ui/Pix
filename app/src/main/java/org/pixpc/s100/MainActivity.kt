@@ -17,7 +17,13 @@ import android.text.InputType
 import java.security.MessageDigest
 import android.net.Uri
 import kotlin.math.min
-import androidx.browser.customtabs.CustomTabsIntent
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.webkit.WebChromeClient
+import android.webkit.CookieManager
+import android.webkit.URLUtil
+import android.app.DownloadManager
+import android.os.Environment
 
 class MainActivity : Activity() {
     private lateinit var desktop: FrameLayout
@@ -113,7 +119,57 @@ class MainActivity : Activity() {
         val popup=PopupWindow(panel,min(760,desktop.width-20),min(1100,desktop.height-80),true)
         when(name){
             "Files"->{panel.addView(TextView(this).apply{text="Choose a folder or file from your device:";setPadding(8,10,8,10)});panel.addView(Button(this).apply{text="Open file";setOnClickListener{launchPicker("file/*")}});panel.addView(Button(this).apply{text="Browse folders";setOnClickListener{launchPicker("*/*")}});panel.addView(TextView(this).apply{text="Android protects private folders. Use the system picker to grant access.";textSize=13f})}
-            "Browser","Internet Explorer"->{val address=EditText(this).apply{hint="Website or search";setSingleLine(true)};panel.addView(address);panel.addView(Button(this).apply{text="Open in Chromium / Chrome";setOnClickListener{var u=address.text.toString().trim();if(u.isEmpty())u="https://www.google.com";if(!u.contains(".")||u.contains(" "))u="https://www.google.com/search?q="+Uri.encode(u) else if(!u.startsWith("http://")&&!u.startsWith("https://"))u="https://"+u;try{val custom=CustomTabsIntent.Builder().setShowTitle(true).build();custom.launchUrl(this@MainActivity,Uri.parse(u))}catch(e:Exception){try{startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(u)))}catch(_:Exception){Toast.makeText(this@MainActivity,"Chrome/Chromium browser not found",Toast.LENGTH_LONG).show()}}}});panel.addView(TextView(this).apply{text="PixPC opens websites using an installed Chromium-based browser. Downloads are handled by that browser.";setPadding(8,12,8,12)})}
+            "Browser","Internet Explorer"->{
+                val address=EditText(this).apply{hint="Website or search";setSingleLine(true);inputType=android.text.InputType.TYPE_TEXT_VARIATION_URI}
+                val controls=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL}
+                val desktopMode=CheckBox(this).apply{text="Request desktop site";textSize=13f}
+                controls.addView(desktopMode,LinearLayout.LayoutParams(0,-2,1f))
+                val go=Button(this).apply{text="Go"}
+                controls.addView(go)
+                panel.addView(address)
+                panel.addView(controls)
+                val browser=WebView(this).apply{
+                    settings.javaScriptEnabled=true
+                    settings.domStorageEnabled=true
+                    settings.loadWithOverviewMode=true
+                    settings.useWideViewPort=true
+                    webViewClient=WebViewClient()
+                    webChromeClient=WebChromeClient()
+                    setDownloadListener{url,userAgent,contentDisposition,mimeType,contentLength->
+                        try{
+                            val request=DownloadManager.Request(Uri.parse(url))
+                            request.setMimeType(mimeType)
+                            request.addRequestHeader("User-Agent",userAgent)
+                            CookieManager.getInstance().getCookie(url)?.let{request.addRequestHeader("Cookie",it)}
+                            request.setTitle(URLUtil.guessFileName(url,contentDisposition,mimeType))
+                            request.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                            request.setDestinationInExternalFilesDir(this@MainActivity,Environment.DIRECTORY_DOWNLOADS,URLUtil.guessFileName(url,contentDisposition,mimeType))
+                            (getSystemService(DOWNLOAD_SERVICE) as DownloadManager).enqueue(request)
+                            Toast.makeText(this@MainActivity,"Download started",Toast.LENGTH_SHORT).show()
+                        }catch(e:Exception){Toast.makeText(this@MainActivity,"Download failed: ${e.message}",Toast.LENGTH_LONG).show()}
+                    }
+                }
+                panel.addView(browser,LinearLayout.LayoutParams(-1,0,1f))
+                fun loadAddress(){
+                    var u=address.text.toString().trim()
+                    if(u.isEmpty())u="https://www.google.com"
+                    if(!u.contains(".")||u.contains(" "))u="https://www.google.com/search?q="+Uri.encode(u)
+                    else if(!u.startsWith("http://")&&!u.startsWith("https://"))u="https://"+u
+                    browser.loadUrl(u)
+                }
+                fun applyDesktopMode(enabled:Boolean){
+                    browser.settings.userAgentString=if(enabled)
+                        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+                    else WebView(this).settings.userAgentString
+                    browser.settings.useWideViewPort=true
+                    browser.settings.loadWithOverviewMode=enabled
+                    browser.reload()
+                }
+                desktopMode.setOnCheckedChangeListener{_,checked->applyDesktopMode(checked)}
+                go.setOnClickListener{loadAddress()}
+                address.setOnEditorActionListener{_,_,_->loadAddress();true}
+                browser.loadUrl("https://www.google.com")
+            }
             "Settings"->{panel.addView(TextView(this).apply{text="Display, sound and interaction";setPadding(0,8,0,8)});panel.addView(Button(this).apply{text="Change wallpaper color";setOnClickListener{desktop.setBackgroundColor(0xFF2860A8.toInt())}});panel.addView(Button(this).apply{text="Bright blue wallpaper";setOnClickListener{desktop.setBackgroundColor(0xFF2878C8.toInt())}});panel.addView(Button(this).apply{text="Dark wallpaper";setOnClickListener{desktop.setBackgroundColor(0xFF20242B.toInt())}});panel.addView(Button(this).apply{text="Reset wallpaper";setOnClickListener{desktop.setBackgroundColor(0xFF2878C8.toInt())}});panel.addView(TextView(this).apply{text="PixPC S100 • Android desktop prototype";setPadding(8,16,8,8)})}
             "Calculator"->{val display=EditText(this).apply{hint="0";textSize=26f;gravity=Gravity.END};panel.addView(display);val g=GridLayout(this).apply{columnCount=4};listOf("7","8","9","÷","4","5","6","×","1","2","3","-","C","0",".","+","=").forEach{key->g.addView(Button(this@MainActivity).apply{text=key;setOnClickListener{if(key=="C")display.setText("")else if(key=="="){try{display.setText(calculate(display.text.toString()))}catch(_:Exception){display.setText("Error")}}else display.append(key)}})};panel.addView(g)}
             "Notepad"->{val edit=EditText(this).apply{hint="Your notes";gravity=Gravity.TOP;minLines=10;setTextSize(17f);setText(prefs.getString("note",""))};panel.addView(edit,LinearLayout.LayoutParams(-1,0,1f));panel.addView(Button(this).apply{text="Save";setOnClickListener{prefs.edit().putString("note",edit.text.toString()).apply();Toast.makeText(this@MainActivity,"Saved",Toast.LENGTH_SHORT).show()}})}
