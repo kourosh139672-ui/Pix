@@ -4,10 +4,10 @@ android {
     namespace 'org.pixpc.s100'
     compileSdk 35
     defaultConfig {
-        applicationId 'org.pixphone.s100'
+        applicationId 'org.pixpc.s100'
         minSdk 23
         targetSdk 35
         versionCode 1
-        versionName '0.1'
+        versionName '0.2'
     }
 }
