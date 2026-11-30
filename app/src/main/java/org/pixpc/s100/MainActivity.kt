@@ -13,6 +13,8 @@ import android.media.AudioManager
 import android.os.Bundle
 import android.content.Intent
 import android.graphics.Color
+import android.graphics.BitmapFactory
+import android.graphics.drawable.BitmapDrawable
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.view.Gravity
@@ -209,15 +211,38 @@ class MainActivity : Activity() {
                 controls.addView(desktopMode,LinearLayout.LayoutParams(0,-2,1f))
                 val go=Button(this).apply{text="Go"}
                 controls.addView(go)
+                val nav=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER}
+                val back=Button(this).apply{text="‹"}
+                val reload=Button(this).apply{text="↻"}
+                val bookmark=Button(this).apply{text="☆"}
+                val history=Button(this).apply{text="History"}
+                nav.addView(back);nav.addView(reload);nav.addView(bookmark);nav.addView(history)
+                val progress=ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal).apply{max=100;visibility=View.GONE}
                 panel.addView(address)
                 panel.addView(controls)
+                panel.addView(nav)
+                panel.addView(progress)
                 val browser=WebView(this).apply{
                     settings.javaScriptEnabled=true
                     settings.domStorageEnabled=true
                     settings.loadWithOverviewMode=true
                     settings.useWideViewPort=true
-                    webViewClient=WebViewClient()
-                    webChromeClient=WebChromeClient()
+                    webViewClient=object:WebViewClient(){
+                        override fun onPageFinished(view:WebView?,url:String?){
+                            if(!url.isNullOrEmpty()){
+                                address.setText(url)
+                                val historySet=prefs.getStringSet("browser_history",emptySet())!!.toMutableSet()
+                                historySet.add(url)
+                                prefs.edit().putStringSet("browser_history",historySet).apply()
+                            }
+                        }
+                    }
+                    webChromeClient=object:WebChromeClient(){
+                        override fun onProgressChanged(view:WebView?,newProgress:Int){
+                            progress.progress=newProgress
+                            progress.visibility=if(newProgress>=100)View.GONE else View.VISIBLE
+                        }
+                    }
                     setDownloadListener{url,userAgent,contentDisposition,mimeType,contentLength->
                         try{
                             val request=DownloadManager.Request(Uri.parse(url))
@@ -251,10 +276,36 @@ class MainActivity : Activity() {
                 }
                 desktopMode.setOnCheckedChangeListener{_,checked->applyDesktopMode(checked)}
                 go.setOnClickListener{loadAddress()}
+                back.setOnClickListener{if(browser.canGoBack())browser.goBack()}
+                reload.setOnClickListener{browser.reload()}
+                bookmark.setOnClickListener{
+                    val url=browser.url
+                    if(!url.isNullOrEmpty()){
+                        val saved=prefs.getStringSet("browser_bookmarks",emptySet())!!.toMutableSet()
+                        saved.add(url);prefs.edit().putStringSet("browser_bookmarks",saved).apply()
+                        Toast.makeText(this@MainActivity,"Bookmark saved",Toast.LENGTH_SHORT).show()
+                    }
+                }
+                history.setOnClickListener{
+                    val items=(prefs.getStringSet("browser_bookmarks",emptySet())!!.toList()+prefs.getStringSet("browser_history",emptySet())!!.toList()).distinct()
+                    if(items.isEmpty())Toast.makeText(this@MainActivity,"No history or bookmarks yet",Toast.LENGTH_SHORT).show()
+                    else android.app.AlertDialog.Builder(this@MainActivity).setTitle("History and bookmarks").setItems(items.toTypedArray()){_,which->browser.loadUrl(items[which])}.show()
+                }
                 address.setOnEditorActionListener{_,_,_->loadAddress();true}
                 browser.loadUrl("https://www.google.com")
             }
-            "Settings"->{panel.addView(TextView(this).apply{text="Display, sound and interaction";setPadding(0,8,0,8)});panel.addView(Button(this).apply{text="Change wallpaper color";setOnClickListener{desktop.setBackgroundColor(0xFF2860A8.toInt())}});panel.addView(Button(this).apply{text="Bright blue wallpaper";setOnClickListener{desktop.setBackgroundColor(0xFF2878C8.toInt())}});panel.addView(Button(this).apply{text="Dark wallpaper";setOnClickListener{desktop.setBackgroundColor(0xFF20242B.toInt())}});panel.addView(Button(this).apply{text="Reset wallpaper";setOnClickListener{desktop.setBackgroundColor(0xFF2878C8.toInt())}});panel.addView(TextView(this).apply{text="PixPC S100 • Android desktop prototype";setPadding(8,16,8,8)})}
+            "Settings"->{
+                panel.addView(TextView(this).apply{text="Display, sound and interaction";setPadding(0,8,0,8)})
+                panel.addView(Button(this).apply{text="Choose wallpaper image";setOnClickListener{launchPicker("image/*",818)}})
+                panel.addView(Button(this).apply{text="Bright blue wallpaper";setOnClickListener{desktop.setBackgroundColor(0xFF2878C8.toInt())}})
+                panel.addView(Button(this).apply{text="Dark wallpaper";setOnClickListener{desktop.setBackgroundColor(0xFF20242B.toInt())}})
+                panel.addView(Button(this).apply{text="Light wallpaper";setOnClickListener{desktop.setBackgroundColor(0xFFB7D7F2.toInt())}})
+                panel.addView(Button(this).apply{text="Reset wallpaper";setOnClickListener{desktop.setBackgroundColor(0xFF315E91.toInt())}})
+                panel.addView(TextView(this).apply{text="Interface scale";setPadding(4,12,4,4)})
+                val scale=SeekBar(this).apply{max=20;progress=10;setOnSeekBarChangeListener(object:SeekBar.OnSeekBarChangeListener{override fun onProgressChanged(s:SeekBar?,v:Int,user:Boolean){val factor=0.9f+v/100f;desktop.scaleX=factor;desktop.scaleY=factor};override fun onStartTrackingTouch(s:SeekBar?){};override fun onStopTrackingTouch(s:SeekBar?){}})}
+                panel.addView(scale)
+                panel.addView(TextView(this).apply{text="PixPC S100 • Android desktop prototype";setPadding(8,16,8,8)})
+            }
             "Calculator"->{val display=EditText(this).apply{hint="0";textSize=26f;gravity=Gravity.END};panel.addView(display);val g=GridLayout(this).apply{columnCount=4};listOf("7","8","9","÷","4","5","6","×","1","2","3","-","C","0",".","+","=").forEach{key->g.addView(Button(this@MainActivity).apply{text=key;setOnClickListener{if(key=="C")display.setText("")else if(key=="="){try{display.setText(calculate(display.text.toString()))}catch(_:Exception){display.setText("Error")}}else display.append(key)}})};panel.addView(g)}
             "Notepad"->{val edit=EditText(this).apply{hint="Your notes";gravity=Gravity.TOP;minLines=10;setTextSize(17f);setText(prefs.getString("note",""))};panel.addView(edit,LinearLayout.LayoutParams(-1,0,1f));panel.addView(Button(this).apply{text="Save";setOnClickListener{prefs.edit().putString("note",edit.text.toString()).apply();Toast.makeText(this@MainActivity,"Saved",Toast.LENGTH_SHORT).show()}})}
             "Music"->{panel.addView(TextView(this).apply{text="Select an audio file. Playback is handed to an installed audio player.";setPadding(8,12,8,12)});panel.addView(Button(this).apply{text="Choose audio";setOnClickListener{launchPicker("audio/*",815)}})}
@@ -325,6 +376,7 @@ class MainActivity : Activity() {
                 815->{try{startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri,"audio/*").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))}catch(_:Exception){Toast.makeText(this,"No audio player available",Toast.LENGTH_SHORT).show()}}
                 816->{try{startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri,"video/*").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))}catch(_:Exception){Toast.makeText(this,"No video player available",Toast.LENGTH_SHORT).show()}}
                 817->{try{startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri,"application/pdf").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))}catch(_:Exception){Toast.makeText(this,"No PDF reader available",Toast.LENGTH_SHORT).show()}}
+                818->{try{contentResolver.takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION);val bitmap=contentResolver.openInputStream(uri)?.use{BitmapFactory.decodeStream(it)};if(bitmap!=null){desktop.background=BitmapDrawable(resources,bitmap);prefs.edit().putString("wallpaper_uri",uri.toString()).apply()}}catch(ex:Exception){Toast.makeText(this,"Wallpaper failed: "+ex.message,Toast.LENGTH_LONG).show()}}
             }
         }
         if(requestCode==WindowsRuntimeManager.REQUEST_WINDOWS_APP && resultCode==RESULT_OK){
