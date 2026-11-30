@@ -157,10 +157,11 @@ class MainActivity : Activity() {
                     else if(!u.startsWith("http://")&&!u.startsWith("https://"))u="https://"+u
                     browser.loadUrl(u)
                 }
+                val mobileUserAgent=browser.settings.userAgentString
                 fun applyDesktopMode(enabled:Boolean){
                     browser.settings.userAgentString=if(enabled)
                         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
-                    else WebView(this).settings.userAgentString
+                    else mobileUserAgent
                     browser.settings.useWideViewPort=true
                     browser.settings.loadWithOverviewMode=enabled
                     browser.reload()
